@@ -1,7 +1,7 @@
 // Demo data store. Everything lives in this browser's localStorage.
 // The real site replaces this file with API calls (auth service, database, payment provider).
 (function () {
-  const KEY = 'chalkngold.demo.v1';
+  const KEY = 'chalkngold.demo.v2';
   const SEED = window.CNG_SEED;
   const D = 24 * 3600e3;
 
@@ -52,9 +52,10 @@
     const s = load();
     if (s.users.length) return;
     const mk = async (username, role, extra) => {
-      extra = Object.assign({ state: { demo_fan: 'NJ', LockKing: 'NV', admin: 'TX' }[username] }, extra || {});
+      const st = { demo_fan: 'NJ', LockKing: 'NV', admin: 'TX' }[username];
+      extra = Object.assign({ state: st, idState: role === 'admin' ? undefined : st }, extra || {});
       const salt = newSalt();
-      s.users.push(Object.assign({ username, email: username.toLowerCase().replace(/[^a-z0-9]/g, '') + '@demo.chalkngold.test', salt, hash: await hash('chalk2026', salt), role, birthday: '1994-05-12', verify: role === 'bettor' ? 'verified' : 'none', strikes: 0, banned: false, created: Date.now() }, extra || {}));
+      s.users.push(Object.assign({ username, email: username.toLowerCase().replace(/[^a-z0-9]/g, '') + '@demo.chalkngold.test', salt, hash: await hash('chalk2026', salt), role, birthday: '1994-05-12', verify: role === 'admin' ? 'none' : 'verified', strikes: 0, banned: false, created: Date.now() }, extra || {}));
     };
     await mk('demo_fan', 'fan');
     await mk('LockKing', 'bettor');
@@ -186,6 +187,7 @@
 
     // ---------- reports & admin ----------
     report(r) { const s = load(); const u = S.user(); s.reports.push(Object.assign({ id: 'r' + Date.now().toString(36), by: u ? u.username : 'guest', at: Date.now(), status: 'open' }, r)); save(); },
+    updateUser(username, patch) { const u = S.findUser(username); if (u) { Object.assign(u, patch); save(); } },
     setVerify(username, v) { const u = S.findUser(username); if (u) { u.verify = v; save(); } },
     strike(username) {
       const u = S.findUser(username); if (!u) return 'none';

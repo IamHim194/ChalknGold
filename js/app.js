@@ -77,8 +77,9 @@
     let html = '';
     if (kind === 'me') {
       const b = u.role === 'bettor';
-      html = '<div class="menu-head"><div style="font-weight:700">@' + esc(u.username) + '</div><div class="muted" style="font-size:12px">' + (b ? 'Bettor' + (u.verify === 'verified' ? ' · verified' : u.verify === 'pending' ? ' · ID in review' : ' · ID not verified') : u.role === 'admin' ? 'Admin' : 'Fan') + '</div></div>' +
+      html = '<div class="menu-head"><div style="font-weight:700">@' + esc(u.username) + '</div><div class="muted" style="font-size:12px">' + (b ? 'Bettor' + (u.verify === 'verified' ? ' · verified' : u.verify === 'pending' ? ' · ID in review' : ' · ID not verified') : u.role === 'admin' ? 'Admin' : 'Fan' + (u.verify === 'verified' ? ' · ID verified' : '')) + '</div></div>' +
         (b ? '<a href="#/u/' + esc(u.username) + '">' + I.user(18) + 'My page</a><a href="#/post">' + I.plus(18) + 'Post a slip</a><a href="#/u/' + esc(u.username) + '/chat">' + I.chat(18) + 'My chat room</a><a href="#/settings/profile">Edit profile</a><a href="#/settings/price">Monthly price</a>' + (u.verify !== 'verified' ? '<a href="#/verify">' + I.shield(18) + 'Verify ID</a>' : '') + '<a href="#/invite">Invite bettors</a>' : '') +
+        (u.role === 'fan' && u.verify !== 'verified' ? '<a href="#/verify">' + I.shield(18) + 'Verify ID</a>' : '') +
         (u.role === 'admin' ? '<a href="#/admin">' + I.shield(18) + 'Admin panel</a>' : '') +
         '<a href="#/subscriptions">' + I.star(18) + 'Subscriptions</a><button data-act="logout">Log out</button>';
     } else {
@@ -284,6 +285,10 @@
     if (!u) return shell('', needLogin('#/u/' + b.handle + '/subscribe'));
     if (isOwner(b.handle)) { go('#/u/' + b.handle); return ''; }
     if (!b.verified) return shell('', '<div class="page slim"><div class="panel empty"><h1 class="title">Not open yet</h1><p style="margin:0">' + esc(b.handle) + ' needs to verify their ID before they can take subscribers.</p>' + back + '</div></div>');
+    if (u.verify !== 'verified') {
+      const st = ST.byCode(u.state);
+      return shell('', '<div class="page slim r"><div style="margin-bottom:24px">' + back + '</div><div class="panel" style="display:flex;flex-direction:column;gap:14px;align-items:center;text-align:center;padding:32px">' + I.shield(40) + '<h1 class="title" style="font-size:28px">Verify your ID to subscribe</h1><p class="note">Before you pay, a quick ID check confirms you live in ' + esc(st ? st.name : 'your state') + ' and meet its ' + (st ? st.age : 21) + '+ age rule. It takes about two minutes and you only do it once.</p>' + (u.verify === 'pending' ? '<p class="muted" style="margin:0">Your ID is being reviewed.</p>' : '<a class="btn btn-gold btn-lg" href="#/verify?next=' + encodeURIComponent('#/u/' + b.handle + '/subscribe') + '">Verify my ID</a>') + '</div></div>');
+    }
     const r = recordOf(b);
     if (S.isSubscribed(b.handle) && S.mySubs()[b.handle].status === 'active') {
       return shell('', '<div class="page slim r"><div class="panel" style="display:flex;flex-direction:column;gap:14px;align-items:center;text-align:center;padding:36px">' + U.avatar(b, 72) + '<h1 class="title">You’re in.</h1><p class="note">Every ' + esc(b.handle) + ' slip is unlocked for you. You’ll get an alert when a new one drops.</p><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><a class="btn btn-gold" href="#/u/' + esc(b.handle) + '">See the slips</a><a class="btn btn-line" href="#/u/' + esc(b.handle) + '/chat">Join the chat</a></div></div></div>');
@@ -372,7 +377,7 @@
       '<div class="field"><label class="lab" for="su-p">Password</label><input class="input" id="su-p" type="password" name="password" autocomplete="new-password" data-input="su-p"><div class="hint" id="su-p-msg">8+ with a letter and number</div></div>' +
       '<div class="field"><label class="lab" for="su-s">State you live in</label><select class="input" id="su-s" data-input="su-s"><option value="">Choose your state</option>' + ST.STATES.map((x) => '<option value="' + x.code + '"' + (ui.signup.s === x.code ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select><div class="hint" id="su-s-msg"></div></div>' +
       '<div class="field"><label class="lab" for="su-d">Birthday</label><input class="input" id="su-d" type="date" name="birthday" data-input="su-d" value="' + esc(ui.signup.d || '') + '"><div class="hint" id="su-d-msg">Choose your state first</div></div>' +
-      (bettor ? '<div class="banner">' + I.shield(18) + '<div>Bettors verify their ID (driver’s license, state ID or passport) before charging subscribers. You can post free slips right away.</div></div>' : '') +
+      '<div class="banner">' + I.shield(18) + '<div>' + (bettor ? 'Bettors verify their ID (driver’s license or state ID) before charging subscribers. You can post free slips right away.' : 'Browsing is free. Before you subscribe, you’ll verify your ID once to confirm your age and state.') + '</div></div>' +
       '<div class="hint bad" id="su-err" role="alert"></div>' +
       '<button class="btn btn-gold btn-lg" id="su-go" disabled>' + (bettor ? 'Create bettor account' : 'Create account') + '</button>' +
       '<div class="or">OR</div><div class="seg"><button type="button" data-act="social" data-v="Apple">Apple</button><button type="button" data-act="social" data-v="Google">Google</button></div>' +
@@ -478,26 +483,64 @@
       '<div class="hint bad" id="pr-err" role="alert" style="margin-top:8px"></div><button class="btn btn-gold btn-lg btn-block" style="margin-top:12px" data-act="price-save"' + (p.price === b.price ? ' disabled' : '') + '>' + (p.price === b.price ? 'No change' : 'Update price to $' + p.price + '/month') + '</button></div>');
   }
 
-  function viewVerify() {
-    const block = bettorOnly('#/verify'); if (block) return block;
+  // ID check: confirms age and the state the person lives in from their driver's license or state ID.
+  // Fans do it before they pay; bettors before they charge subscribers (bettors also get a human review).
+  function idProblems(v, u) {
+    const out = { block: '', fix: '' };
+    if (!v.idState || !v.idDob || !v.idExp) { out.block = 'Fill in all three details from your ID.'; return out; }
+    const todayStr = new Date().toISOString().slice(0, 10);
+    if (v.idExp <= todayStr) { out.block = 'This ID has expired. Use a current one.'; return out; }
+    const idS = ST.byCode(v.idState), need = ST.minAge(v.idState), age = M.ageFrom(v.idDob);
+    if (age < need) { out.block = 'You must be ' + need + '+ to use Chalk & Gold in ' + idS.name + '.'; return out; }
+    if (u.state !== v.idState) { const acc = ST.byCode(u.state); out.block = 'Your ID is from ' + idS.name + ', but your account says ' + (acc ? acc.name : 'no state') + '. They need to match.'; out.fix = v.idState; }
+    return out;
+  }
+  function viewVerify(params) {
     const u = me();
-    if (u.verify === 'verified') return shell('', '<div class="page slim"><div class="panel empty">' + I.verified(40) + '<h1 class="title">You’re verified</h1><p style="margin:0">You can charge subscribers and post paid slips.</p><a class="btn btn-gold" href="#/post">Post a slip</a></div></div>');
-    const v = ui.verify || (ui.verify = { step: u.verify === 'pending' ? 4 : 1, doc: 'dl', front: '', back: '', selfie: '' });
-    if (u.verify === 'pending') v.step = 4;
-    const needBack = v.doc !== 'pp';
-    const can = v.step === 1 || (v.step === 2 && v.front && (!needBack || v.back)) || (v.step === 3 && v.selfie);
+    if (!u) return shell('', needLogin('#/verify'));
+    if (u.role === 'admin') return shell('', '<div class="page slim"><div class="panel empty"><h1 class="title">Admins don’t verify here</h1><a class="btn btn-gold" href="#/admin">Admin panel</a></div></div>');
+    const bettor = u.role === 'bettor';
+    const next = (params && params.next) || (ui.verify && ui.verify.next) || '';
+    if (u.verify === 'verified') {
+      const st = ST.byCode(u.idState || u.state);
+      return shell('', '<div class="page slim"><div class="panel empty">' + I.verified(40) + '<h1 class="title">You’re verified</h1><p style="margin:0">Your ID confirmed you live in ' + esc(st ? st.name : 'your state') + ' and meet its ' + (st ? st.age : 21) + '+ age rule.' + (bettor ? ' You can charge subscribers and post paid slips.' : ' You can subscribe to bettors.') + '</p>' +
+        (next ? '<a class="btn btn-gold" href="' + esc(next) + '">Continue</a>' : bettor ? '<a class="btn btn-gold" href="#/post">Post a slip</a>' : '<a class="btn btn-gold" href="#/discover">Find bettors</a>') + '</div></div>');
+    }
+    const v = ui.verify || (ui.verify = { step: u.verify === 'pending' ? 5 : 1, doc: 'dl', front: '', back: '', selfie: '', idState: '', idDob: '', idExp: '', next });
+    if (next) v.next = next;
+    if (u.verify === 'pending') v.step = 5;
+    const prob = v.step === 3 ? idProblems(v, u) : { block: '' };
+    const can = v.step === 1 || (v.step === 2 && v.front && v.back) || (v.step === 3 && !prob.block) || (v.step === 4 && v.selfie);
     const upl = (k, title, sub) => '<label class="upload">' + (v[k] ? '<img src="' + esc(v[k]) + '" alt="' + esc(title) + '"><span class="gold">✓ Added · Retake</span>' : I.camera(28) + '<span><b style="color:var(--ink)">' + title + '</b><br>' + sub + '</span>') + '<input type="file" accept="image/*" capture="environment" data-input="verify-file" data-k="' + k + '" aria-label="' + esc(title) + '"></label>';
+    const h2 = (t) => '<h2 class="display" style="margin:0;font-size:22px">' + t + '</h2>';
+    const p = (t) => '<p class="muted" style="margin:0;line-height:1.5">' + t + '</p>';
     let body = '';
-    if (v.step === 1) body = '<h2 class="display" style="margin:0;font-size:22px">Choose your ID</h2><p class="muted" style="margin:0;line-height:1.5">Bettors verify once before they can charge subscribers. It must be a current, government-issued photo ID.</p><div role="radiogroup" style="display:flex;flex-direction:column;gap:8px">' +
-      [['dl', 'Driver’s license', 'Front and back'], ['sid', 'State ID card', 'Front and back'], ['pp', 'Passport', 'Photo page only']].map(([id, n, s]) => '<button type="button" class="option" role="radio" aria-checked="' + (v.doc === id) + '" data-act="verify-doc" data-v="' + id + '"><span class="radio"><i></i></span><span><span class="t">' + n + '</span><br><span class="s">' + s + '</span></span></button>').join('') + '</div>';
-    else if (v.step === 2) body = '<h2 class="display" style="margin:0;font-size:22px">' + (v.doc === 'pp' ? 'Photo of your passport' : 'Photos of your ID') + '</h2><p class="muted" style="margin:0;line-height:1.5">Lay it flat in good light. All four corners showing, no glare, nothing covered.</p>' + upl('front', v.doc === 'pp' ? 'Passport photo page' : 'Front of ID', 'Tap to take a photo or upload') + (needBack ? upl('back', 'Back of ID', 'The side with the barcode') : '');
-    else if (v.step === 3) body = '<h2 class="display" style="margin:0;font-size:22px">Take a selfie</h2><p class="muted" style="margin:0;line-height:1.5">This proves the ID belongs to you. Face the camera, no hat or sunglasses.</p>' + upl('selfie', 'Take selfie', 'Front camera or upload');
-    else body = '<div class="empty" style="padding:20px 0">' + I.shield(40) + '<h2 class="display" style="margin:0;font-size:22px;color:var(--ink)">We’re checking your ID</h2><p style="margin:0;line-height:1.5">This usually takes a few minutes, sometimes up to a day. We’ll notify you when you’re verified. Meanwhile, you can keep posting free slips.</p><p style="margin:0;font-size:13px">Demo: log in as <b>admin</b> to approve it.</p><a class="btn btn-gold" href="#/">Back to home</a></div>';
-    return shell('', '<div class="page slim r"><div class="page-head"><div><h1 class="title">Verify your identity</h1><div class="subtitle">' + (v.step < 4 ? 'Step ' + v.step + ' of 3' : 'Submitted') + '</div></div>' + (v.step < 4 ? '<a class="btn btn-quiet btn-sm" href="#/">Save &amp; exit</a>' : '') + '</div>' +
-      '<div class="steps" aria-hidden="true">' + [1, 2, 3, 4].map((i) => '<span class="' + (i <= v.step ? 'on' : '') + '"></span>').join('') + '</div>' +
+    if (v.step === 1) body = h2('Choose your ID') + p((bettor ? 'Bettors verify once before they can charge subscribers.' : 'Fans verify once before they can subscribe.') + ' Your ID confirms your age and the state you live in, which sets your age rule. It must be a current, government-issued photo ID.') +
+      '<div role="radiogroup" style="display:flex;flex-direction:column;gap:8px">' +
+      [['dl', 'Driver’s license', 'Front and back'], ['sid', 'State ID card', 'Front and back']].map(([id, n, sub]) => '<button type="button" class="option" role="radio" aria-checked="' + (v.doc === id) + '" data-act="verify-doc" data-v="' + id + '"><span class="radio"><i></i></span><span><span class="t">' + n + '</span><br><span class="s">' + sub + '</span></span></button>').join('') +
+      '<button type="button" class="option" role="radio" aria-checked="false" disabled><span class="radio"><i></i></span><span><span class="t">Passport</span><br><span class="s">Not accepted: passports don’t show which state you live in</span></span></button></div>';
+    else if (v.step === 2) body = h2('Photos of your ID') + p('Lay it flat in good light. All four corners showing, no glare, nothing covered.') + upl('front', 'Front of ID', 'Tap to take a photo or upload') + upl('back', 'Back of ID', 'The side with the barcode');
+    else if (v.step === 3) {
+      const acc = ST.byCode(u.state);
+      body = h2('Details on your ID') + p('Your account says you live in <b style="color:var(--ink)">' + esc(acc ? acc.name : 'no state yet') + '</b>. The state on your ID must match.') +
+        '<div class="banner" style="font-size:13px">' + I.shield(18) + '<div>In the live site, [Verification Provider] reads these from the barcode on your ID automatically. In this demo, type what’s printed on your ID.</div></div>' +
+        '<div class="field"><label class="lab" for="id-state">State that issued your ID</label><select class="input" id="id-state" data-input="id-field" data-k="idState"><option value="">Choose a state</option>' + ST.STATES.map((x) => '<option value="' + x.code + '"' + (v.idState === x.code ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></div>' +
+        '<div class="form-grid"><div class="field"><label class="lab" for="id-dob">Date of birth</label><input class="input" type="date" id="id-dob" data-input="id-field" data-k="idDob" value="' + esc(v.idDob) + '"></div>' +
+        '<div class="field"><label class="lab" for="id-exp">Expires</label><input class="input" type="date" id="id-exp" data-input="id-field" data-k="idExp" value="' + esc(v.idExp) + '"></div></div>' +
+        '<div id="id-check" aria-live="polite">' + idCheckHtml(prob, v) + '</div>';
+    }
+    else if (v.step === 4) body = h2('Take a selfie') + p('This proves the ID belongs to you. Face the camera, no hat or sunglasses.') + upl('selfie', 'Take selfie', 'Front camera or upload');
+    else body = '<div class="empty" style="padding:20px 0">' + I.shield(40) + h2('We’re checking your ID') + '<p style="margin:0;line-height:1.5">A person on our team reviews every bettor’s ID, usually within a day. We’ll notify you when you’re verified. Meanwhile, you can keep posting free slips.</p><p style="margin:0;font-size:13px">Demo: log in as <b>admin</b> to approve it.</p><a class="btn btn-gold" href="#/">Back to home</a></div>';
+    return shell('', '<div class="page slim r"><div class="page-head"><div><h1 class="title">Verify your ID</h1><div class="subtitle">' + (v.step < 5 ? 'Step ' + v.step + ' of 4' : 'Submitted') + '</div></div>' + (v.step < 5 ? '<a class="btn btn-quiet btn-sm" href="' + esc(v.next || '#/') + '">Save &amp; exit</a>' : '') + '</div>' +
+      '<div class="steps" style="grid-template-columns:repeat(5,1fr)" aria-hidden="true">' + [1, 2, 3, 4, 5].map((i) => '<span class="' + (i <= v.step ? 'on' : '') + '"></span>').join('') + '</div>' +
       '<div class="panel" style="margin-top:20px;display:flex;flex-direction:column;gap:14px">' + body + '</div>' +
-      (v.step < 4 ? '<div style="display:flex;gap:10px;margin-top:16px">' + (v.step > 1 ? '<button class="btn btn-line" data-act="verify-back">Back</button>' : '') + '<button class="btn btn-gold" style="flex:1" data-act="verify-next"' + (can ? '' : ' disabled') + '>' + (v.step === 3 ? 'Submit for review' : 'Continue') + '</button></div>' : '') +
-      '<p class="fine" style="margin-top:16px">Your ID is encrypted and checked by our verification partner, [Verification Provider]. Chalk &amp; Gold never shows it to anyone, and it’s only used to confirm who you are. In this demo, photos stay on your device and are never saved.</p></div>');
+      (v.step < 5 ? '<div style="display:flex;gap:10px;margin-top:16px">' + (v.step > 1 ? '<button class="btn btn-line" data-act="verify-back">Back</button>' : '') + '<button class="btn btn-gold" style="flex:1" id="verify-next" data-act="verify-next"' + (can ? '' : ' disabled') + '>' + (v.step === 4 ? (bettor ? 'Submit for review' : 'Verify me') : 'Continue') + '</button></div>' : '') +
+      '<p class="fine" style="margin-top:16px">Your ID is encrypted and checked by our verification partner, [Verification Provider]. Chalk &amp; Gold keeps only your state, birth date and whether you passed, never the photos. In this demo, photos stay on your device and are never saved.</p></div>');
+  }
+  function idCheckHtml(prob, v) {
+    if (!v.idState && !v.idDob && !v.idExp) return '';
+    if (!prob.block) { const st = ST.byCode(v.idState); return '<div class="hint ok">✓ ' + esc(st.name) + ' ID, ' + M.ageFrom(v.idDob) + ' years old, meets the ' + st.age + '+ rule.</div>'; }
+    return '<div class="hint bad" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">' + esc(prob.block) + (prob.fix ? '<button type="button" class="btn btn-line btn-sm" data-act="verify-fix-state" data-v="' + esc(prob.fix) + '">I moved: change my account to ' + esc(ST.byCode(prob.fix).name) + '</button>' : '') + '</div>';
   }
 
   function viewInvite() {
@@ -549,12 +592,12 @@
       [['Bettors', bettors.length], ['Paid subscriptions', subsCount.toLocaleString()], ['Fans pay / month', U.money(gross)], ['Platform keeps / month (after card fees, approx.)', U.money(platform)]].map(([l, v]) => '<div class="panel"><div class="lab">' + l + '</div><div class="display gold" style="font-size:28px;font-weight:700;margin-top:6px">' + v + '</div></div>').join('') + '</div>' +
       '<p class="muted" style="font-size:12px;margin:8px 0 0">Sample numbers. 20% platform cut, card fees estimated at 2.9% + $0.30 per subscription.</p>' +
       '<h2 class="display" style="margin:32px 0 12px;font-size:22px">ID checks waiting (' + pending.length + ')</h2>' +
-      (pending.length ? '<div class="panel scroll-x"><table class="tbl"><thead><tr><th>Bettor</th><th>Joined</th><th></th></tr></thead><tbody>' + pending.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + U.day(x.created) + '</td><td><div style="display:flex;gap:6px"><button class="btn btn-sm btn-gold" data-act="admin-verify" data-user="' + esc(x.username) + '" data-v="verified">Approve</button><button class="btn btn-sm btn-quiet" data-act="admin-verify" data-user="' + esc(x.username) + '" data-v="none">Reject</button></div></td></tr>').join('') + '</tbody></table></div>' : '<div class="panel muted">No ID checks waiting.</div>') +
+      (pending.length ? '<div class="panel scroll-x"><table class="tbl"><thead><tr><th>Bettor</th><th>Account state</th><th>ID state</th><th>Age on ID</th><th></th></tr></thead><tbody>' + pending.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.idState || '—') + (x.idState && x.idState === x.state ? ' <span class="gold">✓</span>' : '') + '</td><td>' + (x.birthday ? M.ageFrom(x.birthday) : '—') + '</td><td><div style="display:flex;gap:6px"><button class="btn btn-sm btn-gold" data-act="admin-verify" data-user="' + esc(x.username) + '" data-v="verified">Approve</button><button class="btn btn-sm btn-quiet" data-act="admin-verify" data-user="' + esc(x.username) + '" data-v="none">Reject</button></div></td></tr>').join('') + '</tbody></table></div>' : '<div class="panel muted">No ID checks waiting.</div>') +
       '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Open reports (' + reports.length + ')</h2>' +
       (reports.length ? '<div class="panel scroll-x"><table class="tbl"><thead><tr><th>When</th><th>What</th><th>Reason</th><th>From</th><th></th></tr></thead><tbody>' + reports.map(reportRow).join('') + '</tbody></table></div>' : '<div class="panel muted">No open reports. Use any Report button to try this out.</div>') +
       '<p class="muted" style="font-size:13px">Strike rule in this demo: 3 strikes and the account is banned. The plan still has to settle the real rule.</p>' +
       '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Accounts</h2><div class="panel scroll-x"><table class="tbl"><thead><tr><th>User</th><th>State</th><th>Type</th><th>ID</th><th>Strikes</th><th>Status</th></tr></thead><tbody>' +
-      st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.role) + '</td><td>' + (x.role === 'bettor' ? esc(x.verify) : '—') + '</td><td>' + (x.strikes || 0) + '</td><td>' + (x.banned ? '<span class="badge lost">BANNED</span>' : '<span class="badge outline">Active</span>') + '</td></tr>').join('') + '</tbody></table></div></div>');
+      st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.role) + '</td><td>' + (x.role === 'admin' ? '—' : esc(x.verify) + (x.idState ? ' (' + esc(x.idState) + ')' : '')) + '</td><td>' + (x.strikes || 0) + '</td><td>' + (x.banned ? '<span class="badge lost">BANNED</span>' : '<span class="badge outline">Active</span>') + '</td></tr>').join('') + '</tbody></table></div></div>');
   }
 
   // ================= router =================
@@ -587,7 +630,7 @@
     else if (a === 'post') { html = viewPost(); title = 'Post a slip · Chalk & Gold'; }
     else if (a === 'settings' && b === 'profile') html = viewEditProfile();
     else if (a === 'settings' && b === 'price') html = viewPrice();
-    else if (a === 'verify') html = viewVerify();
+    else if (a === 'verify') html = viewVerify(params);
     else if (a === 'invite') html = viewInvite();
     else if (a === 'share' && b) html = viewShare(b);
     else if (a === 'admin') { html = viewAdmin(); title = 'Admin · Chalk & Gold'; }
@@ -633,10 +676,10 @@
       const b = S.bettor(el.dataset.h);
       U.modal('<h2>Confirm demo payment</h2><p>This is the demo, so no card is charged. In the live site this button opens [Payment Provider]’s secure checkout for ' + U.money(b.price, true) + '/month.</p><div class="modal-actions"><button class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-gold" data-act="pay-yes" data-h="' + esc(b.handle) + '">Subscribe</button></div>');
     },
-    'pay-yes': (el) => { S.subscribe(el.dataset.h); U.closeModal(); U.toast('Subscribed to ' + el.dataset.h); render(); },
+    'pay-yes': (el) => { if (me().verify !== 'verified') { go('#/verify'); return; } S.subscribe(el.dataset.h); U.closeModal(); U.toast('Subscribed to ' + el.dataset.h); render(); },
     'ask-cancel': (el) => { const h = el.dataset.h; const rec = S.mySubs()[h]; U.modal('<h2>Unsubscribe from ' + esc(h) + '?</h2><p>You won’t be charged again. You’ll still see ' + esc(h) + '’s slips until ' + U.day(rec.renews) + '.</p><div class="modal-actions"><button class="btn btn-danger" data-act="cancel-yes" data-h="' + esc(h) + '">Unsubscribe</button><button class="btn btn-gold" data-act="close-modal">Keep subscription</button></div>', { label: 'Confirm unsubscribe' }); },
     'cancel-yes': (el) => { S.cancel(el.dataset.h); U.closeModal(); U.toast('Subscription canceled'); rerender(); },
-    resub: (el) => { S.subscribe(el.dataset.h); U.toast('Resubscribed to ' + el.dataset.h); rerender(); },
+    resub: (el) => { if (me().verify !== 'verified') { go('#/verify?next=' + encodeURIComponent('#/subscriptions')); return; } S.subscribe(el.dataset.h); U.toast('Resubscribed to ' + el.dataset.h); rerender(); },
     role: (el) => { ui.signup.role = el.dataset.v; render(); },
     'name-rules': () => U.modal('<h2>Username rules</h2><div class="lab gold">Allowed</div><p>3 to 20 characters. Letters, numbers, underscores ( _ ) and periods ( . ). Must start with a letter. Not case-sensitive: LockKing and lockking are the same name.</p><div class="lab" style="color:var(--lost)">Not allowed</div><p>Spaces, emojis or symbols like @ # $ !. Two periods or underscores in a row, or ending with a period. Names already taken. Hate, slurs, sexual or violent words, or bullying. Pretending to be someone else: real people, other bettors, sportsbooks, teams or leagues. Words that look official: admin, support, mod, staff, chalkngold. Personal info like phone numbers or emails. Promoting other sites or selling picks outside Chalk &amp; Gold.</p><p class="muted" style="font-size:13px">Names that break these rules can be changed or removed. Bettors can change their username once every 30 days.</p><div class="modal-actions"><button class="btn btn-gold" data-act="close-modal">Got it</button></div>', { label: 'Username rules' }),
     social: (el) => U.toast(el.dataset.v + ' sign-in turns on with the live login service'),
@@ -662,12 +705,20 @@
       S.changePrice(p.h, p.price, p.mode, p.msg.trim()); ui.price = null;
       U.toast(p.mode === 'all' ? 'Price updated. Subscribers were notified.' : 'Price updated for new subscribers'); go('#/u/' + p.h);
     },
-    'verify-doc': (el) => { ui.verify.doc = el.dataset.v; ui.verify.front = ''; ui.verify.back = ''; rerender(); },
+    'verify-doc': (el) => { ui.verify.doc = el.dataset.v; rerender(); },
     'verify-back': () => { ui.verify.step--; rerender(); },
+    'verify-fix-state': (el) => { S.updateUser(me().username, { state: el.dataset.v }); U.toast('Account state changed to ' + ST.byCode(el.dataset.v).name); rerender(); },
     'verify-next': () => {
-      const v = ui.verify;
-      if (v.step === 3) { ['front', 'back', 'selfie'].forEach((k) => { if (v[k]) URL.revokeObjectURL(v[k]); v[k] = ''; }); S.setVerify(me().username, 'pending'); v.step = 4; U.toast('Submitted for review'); }
-      else v.step++;
+      const v = ui.verify; const u = me();
+      if (v.step === 3 && idProblems(v, u).block) return;
+      if (v.step === 4) {
+        ['front', 'back', 'selfie'].forEach((k) => { if (v[k]) URL.revokeObjectURL(v[k]); v[k] = ''; });
+        const status = u.role === 'bettor' ? 'pending' : 'verified';
+        S.updateUser(u.username, { verify: status, idState: v.idState, birthday: v.idDob, idExp: v.idExp, idDoc: v.doc, idAt: Date.now() });
+        const nx = v.next; ui.verify = null;
+        if (status === 'verified') { U.toast('ID verified'); go(nx || '#/verify'); return; }
+        U.toast('Submitted for review');
+      } else v.step++;
       rerender();
     },
     'admin-verify': (el) => { S.setVerify(el.dataset.user, el.dataset.v); if (el.dataset.v === 'verified') { S.state.verifiedAt = Date.now(); S.save(); } U.toast(el.dataset.v === 'verified' ? '@' + el.dataset.user + ' is verified' : 'ID rejected. They can try again.'); rerender(); },
@@ -706,6 +757,7 @@
     else if (k === 'edit-bio') { ui.edit.bio = el.value; document.getElementById('ep-count').textContent = el.value.length; document.getElementById('ep-err').textContent = ''; }
     else if (k === 'edit-photo') { try { ui.edit.photo = await U.shrinkImage(el.files[0], 256); rerender(); } catch (err) { U.toast(err.message); } }
     else if (k === 'price-msg') { ui.price.msg = el.value; document.getElementById('pr-count').textContent = el.value.length; }
+    else if (k === 'id-field') { ui.verify[el.dataset.k] = el.value; const u = me(); const pr = idProblems(ui.verify, u); document.getElementById('id-check').innerHTML = idCheckHtml(pr, ui.verify); document.getElementById('verify-next').disabled = !!pr.block; }
     else if (k === 'verify-file') { const f = el.files[0]; if (f && /^image\//.test(f.type)) { ui.verify[el.dataset.k] = URL.createObjectURL(f); rerender(); } }
   });
   document.addEventListener('change', (e) => { if (e.target.matches('select[data-input="post-field"]')) ui.post[e.target.dataset.k] = e.target.value; if (e.target.id === 'su-s') signupCheck(); });
