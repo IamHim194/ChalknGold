@@ -6,6 +6,27 @@
   const ui = { feedTab: 'following', sport: 'all', lbSport: 'all', lbPeriod: 'month', post: null, verify: null, price: null, signup: { role: 'fan' }, profileTab: 'slips' };
   const SITE = 'chalkngold.com';
   const ST = window.CNG_STATES;
+  // Sportsbooks fans can open from a slip. Names only, no logos. Links go to each book's public site; the book sends people to their state's version.
+  const BOOKS = [
+    { id: 'dk', name: 'DraftKings', url: 'https://sportsbook.draftkings.com', hosts: ['draftkings.com'] },
+    { id: 'fd', name: 'FanDuel', url: 'https://sportsbook.fanduel.com', hosts: ['fanduel.com'] },
+    { id: 'mgm', name: 'BetMGM', url: 'https://sports.betmgm.com', hosts: ['betmgm.com'] },
+    { id: 'czr', name: 'Caesars', url: 'https://www.caesars.com/sportsbook-and-casino', hosts: ['caesars.com', 'williamhill.com'] },
+    { id: 'fan', name: 'Fanatics', url: 'https://sportsbook.fanatics.com', hosts: ['fanatics.com'] },
+    { id: 'b365', name: 'bet365', url: 'https://www.bet365.com', hosts: ['bet365.com'] },
+    { id: 'hr', name: 'Hard Rock Bet', url: 'https://www.hardrock.bet', hosts: ['hardrock.bet'] },
+    { id: 'br', name: 'BetRivers', url: 'https://www.betrivers.com', hosts: ['betrivers.com'] },
+    { id: 'score', name: 'theScore Bet', url: 'https://thescore.bet', hosts: ['thescore.bet', 'thescore.com'] }
+  ];
+  const bookById = (id) => BOOKS.find((x) => x.id === id) || null;
+  // Only https links on a known sportsbook's own domain are accepted, so a share link can't send fans somewhere unsafe.
+  function bookForUrl(raw) {
+    let u; try { u = new URL(String(raw).trim()); } catch (e) { return null; }
+    if (u.protocol !== 'https:' || u.username || u.password) return null;
+    const host = u.hostname.toLowerCase();
+    const b = BOOKS.find((x) => x.hosts.some((h) => host === h || host.endsWith('.' + h)));
+    return b ? { book: b, url: u.href } : null;
+  }
   const AGE_LINE = 'Must be 21+ (18+ in ' + ST.EIGHTEEN.join(', ') + ').';
 
   // ================= helpers =================
@@ -81,7 +102,7 @@
         (b ? '<a href="#/u/' + esc(u.username) + '">' + I.user(18) + 'My page</a><a href="#/post">' + I.plus(18) + 'Post a slip</a><a href="#/u/' + esc(u.username) + '/chat">' + I.chat(18) + 'My chat room</a><a href="#/settings/profile">Edit profile</a><a href="#/settings/price">Monthly price</a>' + (u.verify !== 'verified' ? '<a href="#/verify">' + I.shield(18) + 'Verify ID</a>' : '') + '<a href="#/invite">Invite bettors</a>' : '') +
         (u.role === 'fan' && u.verify !== 'verified' ? '<a href="#/verify">' + I.shield(18) + 'Verify ID</a>' : '') +
         (u.role === 'admin' ? '<a href="#/admin">' + I.shield(18) + 'Admin panel</a>' : '') +
-        '<a href="#/subscriptions">' + I.star(18) + 'Subscriptions</a><button data-act="logout">Log out</button>';
+        '<a href="#/subscriptions">' + I.star(18) + 'Subscriptions</a><a href="#/settings/books">My sportsbooks</a><button data-act="logout">Log out</button>';
     } else {
       const notes = notifications();
       S.state.seenAt = Date.now(); S.save(); const d = btn.querySelector('.dot'); if (d) d.remove();
@@ -108,7 +129,7 @@
       : '<span style="font-weight:700">To win ' + U.money(sl.stake * (dec - 1)) + '</span>';
     const tailKey = 'tail:' + sl.id, tailed = S.reacted(tailKey);
     const actions = [];
-    if (sl.result === 'pending' && !owner) actions.push('<button class="react" aria-pressed="' + tailed + '" data-act="tail" data-id="' + esc(sl.id) + '">Tailing ' + (sl.tailing + (tailed ? 1 : 0)) + '</button>');
+    if (sl.result === 'pending' && !owner) actions.push('<button class="btn btn-sm ' + (tailed ? 'btn-line' : 'btn-gold') + '" data-act="tail" data-id="' + esc(sl.id) + '">' + (tailed ? I.check(14) + ' Tailing' : 'Tail this slip') + '</button><span class="muted" style="font-size:13px">' + (sl.tailing + (tailed ? 1 : 0)) + ' tailing</span>' + (sl.shareUrl && bookById(sl.book) ? '<span class="badge outline">' + esc(bookById(sl.book).name) + ' link</span>' : ''));
     if (owner && sl.result === 'pending') actions.push('<span class="muted" style="font-size:13px">Mark result:</span><button class="btn btn-sm btn-line" data-act="grade" data-r="won" data-id="' + esc(sl.id) + '">Won</button><button class="btn btn-sm btn-quiet" data-act="grade" data-r="lost" data-id="' + esc(sl.id) + '">Lost</button><button class="btn btn-sm btn-quiet" data-act="grade" data-r="push" data-id="' + esc(sl.id) + '">Push</button>');
     if (sl.result === 'won') actions.push('<a class="link-btn" href="#/share/' + esc(sl.id) + '">' + (owner ? 'Share your win' : 'Share') + '</a>');
     if (!owner) actions.push('<button class="link-btn" data-act="report" data-kind="slip" data-target="' + esc(sl.id) + '" data-handle="' + esc(sl.bettor) + '">Report</button>');
@@ -448,6 +469,7 @@
       '<div class="panel" style="padding:16px;display:flex;flex-direction:column;gap:8px;font-size:14px;color:var(--ink-2);line-height:1.5"><div class="lab">What non-subscribers see</div>' +
       (free ? '<div><b class="gold">✓ Everything.</b> Anyone can see this slip right away, with a Subscribe button pointing to your page.</div>'
         : '<div><b class="gold">✓ Before the game:</b> sport, bet type, odds, start time and stake. The picks stay hidden.</div><div><b class="gold">✓ After the game:</b> the full slip unlocks for everyone, win or lose. Your record stays real and public.</div><div><b class="gold">✓ Several slips today?</b> They’re grouped into one card, so your page never looks like a wall of locks.</div>') + '</div>' +
+      '<div class="field"><label class="lab" for="ps-share">Sportsbook share link (optional)</label><input class="input" id="ps-share" type="url" inputmode="url" placeholder="Paste the link from your sportsbook\u2019s Share button" data-input="post-field" data-k="share" value="' + esc(p.share || '') + '"><span class="hint">Lets fans open the same bet in one tap. Links from ' + BOOKS.map((x) => x.name).join(', ') + ' only.</span></div>' +
       '<div class="field"><label class="lab" for="ps-note">Note (optional)</label><textarea class="input" id="ps-note" maxlength="280" placeholder="Why you like it" data-input="post-field" data-k="note">' + esc(p.note) + '</textarea></div>' +
       '<div class="hint bad" id="ps-err" role="alert"></div><button class="btn btn-gold btn-lg">' + (free ? 'Post free slip' : 'Post to subscribers') + '</button>' +
       '<p class="fine">Tip: bettors who post 1 free slip a day get found by more new fans.</p></form></div>');
@@ -630,6 +652,7 @@
     else if (a === 'post') { html = viewPost(); title = 'Post a slip · Chalk & Gold'; }
     else if (a === 'settings' && b === 'profile') html = viewEditProfile();
     else if (a === 'settings' && b === 'price') html = viewPrice();
+    else if (a === 'settings' && b === 'books') { html = viewBooks(); title = 'My sportsbooks \u00b7 Chalk & Gold'; }
     else if (a === 'verify') html = viewVerify(params);
     else if (a === 'invite') html = viewInvite();
     else if (a === 'share' && b) html = viewShare(b);
@@ -646,6 +669,45 @@
   const rerender = () => { render.keepScroll = true; const y = window.scrollY; render(); window.scrollTo(0, y); };
 
   // ================= events =================
+  // ----- tail a slip -----
+  function slipText(sl) {
+    const b = S.bettor(sl.bettor);
+    return b.handle + ' · ' + U.sport(sl.sport).label + ' ' + kindLabel(sl).toLowerCase() + ' (' + U.slipOdds(sl).replace('−', '-') + ')\n' +
+      sl.legs.map((l, i) => (sl.legs.length > 1 ? (i + 1) + '. ' : '') + l.pick + ' (' + String(l.odds).replace('−', '-') + ')').join('\n') +
+      '\n' + U.startText(sl) + ' · ' + b.handle + ' staked ' + U.money(sl.stake) + '\nvia Chalk & Gold · ' + SITE + '/' + b.handle.toLowerCase();
+  }
+  function markTailed(id) { if (id && !S.reacted('tail:' + id)) { S.toggleReact('tail:' + id); ui.tailDirty = true; } }
+  function tailModal(id) {
+    const sl = S.slip(id); if (!sl || !canSee(sl)) return;
+    const u = me(); const st = ST.byCode(u.state);
+    ui.tailId = id; ui.tailDirty = false;
+    const mine = (u.books || []).map(bookById).filter(Boolean);
+    const list = mine.length ? mine : BOOKS.slice(0, 4);
+    const share = sl.shareUrl ? bookForUrl(sl.shareUrl) : null;
+    const noBetting = st && st.status === 'none';
+    const lines = sl.legs.length + 4;
+    const box = U.modal('<h2>Tail ' + esc(sl.bettor) + '’s slip</h2>' +
+      '<label class="sr" for="tail-text">Picks to copy</label><textarea class="input" id="tail-text" readonly rows="' + lines + '" style="font-size:14px;resize:none">' + esc(slipText(sl)) + '</textarea>' +
+      '<button class="btn btn-line" data-act="tail-copy">Copy picks</button>' +
+      (noBetting ? '<div class="banner warn" style="font-size:13px">' + I.shield(18) + '<div>Sports betting isn’t legal in ' + esc(st.name) + ', so sportsbook links are hidden. Only bet where it’s legal for you.</div></div>'
+        : (share ? '<a class="btn btn-gold" href="' + esc(share.url) + '" target="_blank" rel="noopener noreferrer" data-act="tail-open">Open this bet in ' + esc(share.book.name) + '</a><p class="muted" style="font-size:12px;margin:0">' + esc(sl.bettor) + ' shared this link from ' + esc(share.book.name) + '. It may only open the bet in their state; if it doesn’t, paste the picks instead.</p>' : '') +
+          '<div class="lab" style="margin-top:4px">' + (share ? 'Or open your sportsbook' : 'Open your sportsbook, then paste the picks') + '</div><div class="pills">' + list.map((bk) => '<a class="chip" href="' + esc(bk.url) + '" target="_blank" rel="noopener noreferrer" data-act="tail-open">' + esc(bk.name) + '</a>').join('') + '</div>' +
+          '<a href="#/settings/books" style="font-size:13px;font-weight:600">' + (mine.length ? 'Change my sportsbooks' : 'Pick your sportsbooks') + '</a>') +
+      '<p class="fine" style="text-align:left">Bet only what you can afford to lose. Not betting advice. Sportsbooks available to you depend on your state. Gambling problem? Call 1-800-GAMBLER.</p>' +
+      '<div class="modal-actions">' + (S.reacted('tail:' + id) ? '<button class="btn btn-quiet" data-act="tail-stop">Stop tailing</button>' : '') + '<button class="btn btn-gold" data-act="close-modal">Done</button></div>', { label: 'Tail this slip' });
+    return box;
+  }
+
+  function viewBooks() {
+    const u = me(); if (!u) return shell('', needLogin('#/settings/books'));
+    const mine = u.books || [];
+    const st = ST.byCode(u.state);
+    return shell('', '<div class="page slim r"><div class="page-head"><div><h1 class="title">My sportsbooks</h1><div class="subtitle">These show as buttons when you tail a slip.</div></div></div>' +
+      (st && st.status === 'none' ? '<div class="banner warn" style="margin-bottom:16px">' + I.shield(18) + '<div>Sports betting isn’t legal in ' + esc(st.name) + ' yet, so sportsbook buttons stay hidden there.</div></div>' : '') +
+      '<div class="pills">' + BOOKS.map((bk) => { const on = mine.indexOf(bk.id) >= 0; return '<button type="button" class="chip' + (on ? '' : ' chalk') + '" aria-pressed="' + on + '" data-act="book-toggle" data-v="' + bk.id + '">' + (on ? I.check(14) : '') + esc(bk.name) + '</button>'; }).join('') + '</div>' +
+      '<p class="muted" style="font-size:13px;margin-top:16px">Which books you can use depends on your state. Chalk &amp; Gold isn’t paid by any sportsbook.</p></div>');
+  }
+
   // ----- device location check at payment -----
   const DEMO_LOCATION_FALLBACK = true; // demo only: lets testers pick a state when the browser can't share location. Remove for launch.
   function locIntro(h, mode) {
@@ -686,12 +748,20 @@
     logout: () => { S.logOut(); U.toast('Logged out'); go('#/login'); },
     reset: () => { U.modal('<h2>Reset the demo?</h2><p>This clears every account, subscription, slip and message you made in this browser and brings back the sample data.</p><div class="modal-actions"><button class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-gold" data-act="reset-yes">Reset</button></div>'); },
     'reset-yes': async () => { await S.reset(); Object.assign(ui, { post: null, verify: null, price: null, edit: null, signup: { role: 'fan' } }); U.toast('Demo data reset'); go('#/'); },
-    'close-modal': () => U.closeModal(),
+    'close-modal': () => { U.closeModal(); if (ui.tailDirty) { ui.tailDirty = false; rerender(); } },
     'feed-tab': (el) => go(el.dataset.v === 'discover' ? '#/discover' : el.dataset.v === 'top' ? '#/top' : '#/following'),
     sport: (el) => { ui.sport = el.dataset.v; rerender(); },
     'lb-sport': (el) => { ui.lbSport = el.dataset.v; rerender(); },
     'lb-period': (el) => { ui.lbPeriod = el.dataset.v; rerender(); },
-    tail: (el) => { if (!me()) { go('#/login'); return; } const on = S.toggleReact('tail:' + el.dataset.id); U.toast(on ? 'Tailing this slip' : 'Stopped tailing'); rerender(); },
+    tail: (el) => { if (!me()) { go('#/login?next=' + encodeURIComponent(location.hash)); return; } tailModal(el.dataset.id); },
+    'tail-copy': async () => {
+      const ta = document.getElementById('tail-text'); markTailed(ui.tailId);
+      try { await navigator.clipboard.writeText(ta.value); U.toast('Picks copied. Paste them into your sportsbook.'); }
+      catch (e) { ta.focus(); ta.select(); U.toast('Press Ctrl+C (or Copy) to copy the picks'); }
+    },
+    'tail-open': () => { markTailed(ui.tailId); },
+    'tail-stop': () => { if (S.reacted('tail:' + ui.tailId)) S.toggleReact('tail:' + ui.tailId); U.closeModal(); U.toast('Stopped tailing'); rerender(); },
+    'book-toggle': (el) => { const u = me(); const cur = (u.books || []).slice(); const i = cur.indexOf(el.dataset.v); if (i >= 0) cur.splice(i, 1); else cur.push(el.dataset.v); S.updateUser(u.username, { books: cur }); rerender(); },
     react: (el) => { S.toggleReact(el.dataset.key); rerender(); },
     grade: (el) => { S.grade(el.dataset.id, el.dataset.r); U.toast('Marked ' + el.dataset.r + '. Your record is updated.'); rerender(); },
     report: (el) => reportModal(el.dataset),
@@ -841,9 +911,11 @@
       else if (!(stake > 0) || stake > 100000) msg = 'Enter the stake in dollars.';
       else if (!isFinite(start)) msg = 'Add when the game starts.';
       else if (start <= Date.now()) msg = 'This game has already started. Slips must be posted before the game so the record stays honest.';
+      else if (p.share && p.share.trim() && !bookForUrl(p.share)) msg = 'That share link isn\u2019t from a sportsbook we support. Paste the https link from your sportsbook\u2019s Share button, or leave it blank.';
       else { const c = M.checkText(p.note + ' ' + legs.map((l) => l.pick).join(' ')); if (!c.ok) msg = c.msg; }
       if (msg) { err.textContent = msg; return; }
-      const sl = { bettor: me().username, sport: p.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs: legs.map((l) => ({ pick: l.pick, odds: l.odds })), stake, startsAt: start, postedAt: Date.now(), visibility: p.visibility, note: p.note.trim(), tailing: 0, result: 'pending', photo: p.photo };
+      const shared = p.share && p.share.trim() ? bookForUrl(p.share) : null;
+      const sl = { shareUrl: shared ? shared.url : '', book: shared ? shared.book.id : '', bettor: me().username, sport: p.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs: legs.map((l) => ({ pick: l.pick, odds: l.odds })), stake, startsAt: start, postedAt: Date.now(), visibility: p.visibility, note: p.note.trim(), tailing: 0, result: 'pending', photo: p.photo };
       sl.odds = U.slipOdds(sl);
       try { S.addSlip(sl); } catch (x) { sl.photo = ''; S.state.slips.pop(); try { S.addSlip(sl); U.toast('Photo was too big to keep in the demo, slip posted without it'); } catch (y) { err.textContent = 'Couldn’t save. Try reset demo data.'; return; } }
       ui.post = null; U.toast(sl.visibility === 'free' ? 'Free slip posted' : 'Posted to subscribers'); go('#/u/' + me().username);

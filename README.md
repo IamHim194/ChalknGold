@@ -55,6 +55,10 @@ Rules from the plan that are built in:
 - Report button on every slip, chat message and profile; admin can remove, strike (3 strikes = ban in the demo) or dismiss.
 - Price change: 20% platform fee shown live; "change for everyone" notifies current subscribers and starts at their next renewal, at least 7 days out.
 
+## Tailing a slip
+
+Unlocked, upcoming slips have a **Tail this slip** button. It opens a panel that copies the picks as text and has buttons to open the fan's sportsbooks (chosen under **My sportsbooks**). When posting, a bettor can paste the share link from their sportsbook's Share button; fans then get an **Open this bet in …** button. Only `https` links on known sportsbook domains are accepted (DraftKings, FanDuel, BetMGM, Caesars, Fanatics, bet365, Hard Rock Bet, BetRivers, theScore Bet; list in `js/app.js`). Sportsbook buttons are hidden for fans in states where sports betting isn't legal. Chalk & Gold isn't paid by any sportsbook; taking affiliate money would need state affiliate licensing.
+
 ## What's pretend (and what replaces it)
 
 Everything is stored in the browser's `localStorage` (`js/store.js`). That's fine for a demo and **not** for real users. For the live site:

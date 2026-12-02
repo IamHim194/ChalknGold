@@ -311,3 +311,4 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .stepper .val { font-family: var(--display); font-size: 56px; font-weight: 700; color: var(--gold); min-width: 140px; text-align: center; }
 .stepper button { width: 52px; height: 52px; border-radius: 26px; border: 1px solid var(--gold); background: var(--panel); color: var(--ink); font-size: 24px; }
 .banner > svg, .list-row > svg { flex-shrink: 0; }
+.modal p.fine { font-size: 12px; color: var(--muted); }
