@@ -59,7 +59,18 @@ Rules from the plan that are built in:
 
 Unlocked, upcoming slips have a **Tail this slip** button. It opens a panel that copies the picks as text and has buttons to open the fan's sportsbooks (chosen under **My sportsbooks**). When posting, a bettor can paste the share link from their sportsbook's Share button; fans then get an **Open this bet in …** button. Only `https` links on known sportsbook domains are accepted (DraftKings, FanDuel, BetMGM, Caesars, Fanatics, bet365, Hard Rock Bet, BetRivers, theScore Bet; list in `js/app.js`). Sportsbook buttons are hidden for fans in states where sports betting isn't legal. Chalk & Gold isn't paid by any sportsbook; taking affiliate money would need state affiliate licensing.
 
-## What's pretend (and what replaces it)
+## Policy pages (#/legal)
+
+Terms of Use, Privacy Policy, Subscription & Refund Policy, Responsible Gaming, Community Rules, Age & Location Rules and Contact Us. They're linked in every page footer, and sign-up needs a checkbox agreeing to the Terms, Privacy Policy and Community Rules (the version and time are saved on the account).
+
+**These are drafts.** Fill in the company details at the top of `js/legal.js` (any value still in [brackets] shows highlighted on the pages), then have a lawyer licensed in your state review everything before launch.
+
+Responsible gaming tools, like the big sportsbooks have (Responsible Gaming page, or Limits & breaks in the account menu):
+- **Monthly spending limit** on subscriptions. Lowering it is instant; raising or removing it waits 24 hours. Subscribing past the limit is blocked.
+- **Take a break** for 24 hours, 7 days or 30 days. You're logged out and can't log back in until it ends.
+- **Self-exclusion** for 6 months, 1 year or 5 years. It also cancels every subscription and can't be ended early.
+
+
 
 Everything is stored in the browser's `localStorage` (`js/store.js`). That's fine for a demo and **not** for real users. For the live site:
 
@@ -83,6 +94,7 @@ js/states.js        minimum account age for all 50 states + DC
 js/location.js      device location check at payment
 js/state-shapes.js  US state borders (us-atlas, US Census data, ISC license), loaded only at payment
 js/moderation.js    username / text / password / age rules
+js/legal.js         policy page text and company details (fill these in)
 js/store.js         demo data store (localStorage)
 js/ui.js            icons, logo, formatting, odds math, modal, toast
 js/app.js           router and every screen

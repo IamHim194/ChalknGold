@@ -78,14 +78,15 @@
     user() { const s = load(); return s.session ? s.users.find((u) => u.username === s.session) || null : null; },
     findUser(name) { const n = (name || '').toLowerCase(); return load().users.find((u) => u.username.toLowerCase() === n || u.email.toLowerCase() === n) || null; },
     nameTaken(lower) { return !!(S.findUser(lower) || SEED.BETTORS.some((b) => b.handle.toLowerCase() === lower)); },
-    async signUp({ username, email, password, birthday, state, role }) {
+    async signUp({ username, email, password, birthday, state, role, terms }) {
+      if (!terms) throw new Error('Please agree to the Terms to continue.');
       if (!window.CNG_STATES.byCode(state)) throw new Error('Choose the state you live in.');
       if (window.CNG_MOD.ageFrom(birthday) < window.CNG_STATES.minAge(state)) throw new Error('You must be ' + window.CNG_STATES.minAge(state) + '+ to join from there.');
       const s = load();
       if (S.nameTaken(username.toLowerCase())) throw new Error('That name is taken');
       if (s.users.some((u) => u.email.toLowerCase() === email.toLowerCase())) throw new Error('That email already has an account. Try logging in.');
       const salt = newSalt();
-      s.users.push({ username, email, salt, hash: await hash(password, salt), role, birthday, state, verify: 'none', strikes: 0, banned: false, created: Date.now() });
+      s.users.push({ username, email, salt, hash: await hash(password, salt), role, birthday, state, verify: 'none', strikes: 0, banned: false, created: Date.now(), termsVersion: window.CNG_LEGAL.CO.version, termsAt: Date.now() });
       if (role === 'bettor') s.profiles[username] = { bio: '', sports: [], price: 10, subs: 0 };
       s.session = username; save();
     },
@@ -103,6 +104,7 @@
         throw new Error('That username or password is wrong.');
       }
       if (u.banned) throw new Error('This account has been suspended.');
+      const rg = S.rgBlock(u); if (rg) throw new Error(rg);
       delete s.fails[key];
       s.session = u.username; save(); return u;
     },
@@ -184,6 +186,33 @@
     setPin(handle, text) { const s = load(); s.pins[handle] = { text, at: Date.now(), reacts: { fire: 0, money: 0, tail: 0 } }; save(); },
     toggleReact(key) { const s = load(); s.myReacts[key] = !s.myReacts[key]; save(); return s.myReacts[key]; },
     reacted(key) { return !!load().myReacts[key]; },
+
+    // ---------- responsible gaming ----------
+    // u.rg = { until, kind: 'break'|'exclude', limit, limitNext: { amount, from } }
+    rgBlock(u) {
+      const r = u && u.rg; if (!r || !r.until || r.until <= Date.now()) return '';
+      const when = new Date(r.until).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+      return r.kind === 'exclude' ? 'This account is self-excluded until ' + when + '. For help, call 1-800-GAMBLER.' : 'You’re taking a break until ' + when + '. See you then.';
+    },
+    rgLimit(u) {
+      const r = (u && u.rg) || {};
+      if (r.limitNext && r.limitNext.from <= Date.now()) { r.limit = r.limitNext.amount; delete r.limitNext; save(); }
+      return r.limit || 0;
+    },
+    monthlySpend() { const subs = S.mySubs(); return Object.keys(subs).reduce((t, h) => t + (subs[h].status === 'active' ? (subs[h].newPrice || subs[h].price) : 0), 0); },
+    setLimit(amount) {
+      const u = S.user(); const r = u.rg = u.rg || {}; const cur = S.rgLimit(u);
+      // Lowering a limit is instant; raising or removing it waits 24 hours, like the big sportsbooks.
+      if (amount && (!cur || amount <= cur)) { r.limit = amount; delete r.limitNext; save(); return 'now'; }
+      r.limitNext = { amount: amount || 0, from: Date.now() + D }; save(); return 'later';
+    },
+    takeBreak(days, kind) {
+      const u = S.user(); u.rg = u.rg || {};
+      u.rg.until = Date.now() + days * D; u.rg.kind = kind; u.rg.at = Date.now();
+      if (kind === 'exclude') { const subs = load().subs[u.username] || {}; Object.keys(subs).forEach((h) => { subs[h].status = 'canceled'; }); }
+      load().session = null; save();
+    },
+    contact(msg) { const s = load(); s.contacts = s.contacts || []; s.contacts.push(Object.assign({ id: 'c' + Date.now().toString(36), at: Date.now(), by: S.user() ? S.user().username : 'guest' }, msg)); save(); },
 
     // ---------- reports & admin ----------
     report(r) { const s = load(); const u = S.user(); s.reports.push(Object.assign({ id: 'r' + Date.now().toString(36), by: u ? u.username : 'guest', at: Date.now(), status: 'open' }, r)); save(); },

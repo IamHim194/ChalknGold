@@ -78,7 +78,8 @@
     return '<nav class="tabbar" aria-label="Main">' + items.map(([k, h, ic, t]) => '<a href="' + h + '"' + (k === active ? ' aria-current="page"' : '') + '>' + ic + t + '</a>').join('') + '</nav>';
   }
   function footer() {
-    return '<footer class="foot"><span>For entertainment only, not betting advice. ' + AGE_LINE + ' If you or someone you know has a gambling problem, call 1-800-GAMBLER.</span><span>© 2026 Chalk &amp; Gold</span></footer>';
+    const links = window.CNG_LEGAL.PAGES.map((p) => '<a href="#/legal/' + p.id + '">' + esc(p.title) + '</a>').join('');
+    return '<footer class="foot"><nav class="foot-links" aria-label="Policies">' + links + '</nav><span>For entertainment only, not betting advice. Chalk &amp; Gold is not a sportsbook and does not accept bets. ' + AGE_LINE + ' Gambling problem? Call <a href="tel:18004262537">1-800-GAMBLER</a>.</span><span>© 2026 ' + esc(window.CNG_LEGAL.CO.name) + '</span></footer>';
   }
   function shell(active, body) { return header(active) + body + footer() + tabbar(active); }
 
@@ -102,7 +103,7 @@
         (b ? '<a href="#/u/' + esc(u.username) + '">' + I.user(18) + 'My page</a><a href="#/post">' + I.plus(18) + 'Post a slip</a><a href="#/u/' + esc(u.username) + '/chat">' + I.chat(18) + 'My chat room</a><a href="#/settings/profile">Edit profile</a><a href="#/settings/price">Monthly price</a>' + (u.verify !== 'verified' ? '<a href="#/verify">' + I.shield(18) + 'Verify ID</a>' : '') + '<a href="#/invite">Invite bettors</a>' : '') +
         (u.role === 'fan' && u.verify !== 'verified' ? '<a href="#/verify">' + I.shield(18) + 'Verify ID</a>' : '') +
         (u.role === 'admin' ? '<a href="#/admin">' + I.shield(18) + 'Admin panel</a>' : '') +
-        '<a href="#/subscriptions">' + I.star(18) + 'Subscriptions</a><a href="#/settings/books">My sportsbooks</a><button data-act="logout">Log out</button>';
+        '<a href="#/subscriptions">' + I.star(18) + 'Subscriptions</a><a href="#/settings/books">My sportsbooks</a><a href="#/legal/responsible-gaming">Limits &amp; breaks</a><button data-act="logout">Log out</button>';
     } else {
       const notes = notifications();
       S.state.seenAt = Date.now(); S.save(); const d = btn.querySelector('.dot'); if (d) d.remove();
@@ -399,12 +400,13 @@
       '<div class="field"><label class="lab" for="su-s">State you live in</label><select class="input" id="su-s" data-input="su-s"><option value="">Choose your state</option>' + ST.STATES.map((x) => '<option value="' + x.code + '"' + (ui.signup.s === x.code ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select><div class="hint" id="su-s-msg"></div></div>' +
       '<div class="field"><label class="lab" for="su-d">Birthday</label><input class="input" id="su-d" type="date" name="birthday" data-input="su-d" value="' + esc(ui.signup.d || '') + '"><div class="hint" id="su-d-msg">Choose your state first</div></div>' +
       '<div class="banner">' + I.shield(18) + '<div>' + (bettor ? 'Bettors verify their ID (driver’s license or state ID) before charging subscribers. You can post free slips right away.' : 'Browsing is free. Before you subscribe, you’ll verify your ID once to confirm your age and state.') + '</div></div>' +
+      '<label class="check-row terms-row"><input type="checkbox" id="su-t" data-input="su-t"' + (ui.signup.t ? ' checked' : '') + '><span>I’m old enough to join from my state, and I agree to the <a href="#/legal/terms" target="_blank">Terms of Use</a> (including arbitration), <a href="#/legal/privacy" target="_blank">Privacy Policy</a> and <a href="#/legal/community" target="_blank">Community Rules</a>.</span></label>' +
       '<div class="hint bad" id="su-err" role="alert"></div>' +
       '<button class="btn btn-gold btn-lg" id="su-go" disabled>' + (bettor ? 'Create bettor account' : 'Create account') + '</button>' +
       '<div class="or">OR</div><div class="seg"><button type="button" data-act="social" data-v="Apple">Apple</button><button type="button" data-act="social" data-v="Google">Google</button></div>' +
       '<p style="text-align:center;margin:0;font-size:14px" class="muted">Have an account? <a href="#/login' + (params.next ? '?next=' + encodeURIComponent(params.next) : '') + '">Log in</a></p>' +
       '<p style="text-align:center;margin:0;font-size:14px" class="muted">Just browsing? <a href="#/discover">See the bettors first</a></p>' +
-      '<p class="fine">' + AGE_LINE + ' We use your state’s legal sports betting age. By signing up you agree to the Terms and Community Rules. For entertainment, not betting advice.</p></form>';
+      '<p class="fine">' + AGE_LINE + ' We use your state’s legal sports betting age. For entertainment, not betting advice. Gambling problem? Call 1-800-GAMBLER.</p></form>';
     return authLayout(form);
   }
   function signupCheck() {
@@ -423,7 +425,8 @@
     g('su-d-msg').textContent = !state ? 'Choose your state first' : !d ? 'Must be ' + need + '+ in ' + state.name : ageOk ? '✓ ' + need + '+' : 'You must be ' + need + '+ to join from ' + state.name;
     g('su-d-msg').className = 'hint ' + (state && d ? (ageOk ? 'ok' : 'bad') : '');
     const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(g('su-e').value);
-    g('su-go').disabled = !(cu.ok && cp.ok && ageOk && emailOk);
+    ui.signup.t = g('su-t').checked;
+    g('su-go').disabled = !(cu.ok && cp.ok && ageOk && emailOk && ui.signup.t);
   }
   function viewLogin(params) {
     const form = '<form data-form="login" class="r" data-next="' + esc(params.next || '') + '"><h1 class="title" style="font-size:28px">Welcome back</h1>' +
@@ -622,6 +625,59 @@
       st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.role) + '</td><td>' + (x.role === 'admin' ? '—' : esc(x.verify) + (x.idState ? ' (' + esc(x.idState) + ')' : '')) + '</td><td>' + (x.lastLoc ? esc(x.lastLoc.code) + ' · ' + U.rel(x.lastLoc.at) + (x.lastLoc.how === 'demo' ? ' (demo pick)' : '') : '—') + '</td><td>' + (x.strikes || 0) + '</td><td>' + (x.banned ? '<span class="badge lost">BANNED</span>' : '<span class="badge outline">Active</span>') + '</td></tr>').join('') + '</tbody></table></div></div>');
   }
 
+  // ---------- policy pages ----------
+  function overLimit(h) {
+    const u = me(); const lim = S.rgLimit(u); if (!lim) return false;
+    const b = S.bettor(h); const already = S.mySubs()[h] && S.mySubs()[h].status === 'active';
+    if (already || S.monthlySpend() + b.price <= lim) return false;
+    U.modal('<h2>Over your monthly limit</h2><p>This subscription (' + U.money(b.price) + '/month) would take you to ' + U.money(S.monthlySpend() + b.price) + ', over the ' + U.money(lim) + ' limit you set.</p><p class="fine">You can change your limit on the Responsible Gaming page. Raising it takes 24 hours.</p><div class="modal-actions"><button class="btn btn-quiet" data-act="close-modal">OK</button><a class="btn btn-gold" href="#/legal/responsible-gaming">See my limits</a></div>');
+    return true;
+  }
+  function rgTools() {
+    const u = me();
+    if (!u) return '<div class="panel legal-tools"><h2 class="display">Your tools</h2><p>Log in to set a monthly spending limit, take a break, or self-exclude.</p><a class="btn btn-gold btn-sm" href="#/login?next=' + encodeURIComponent('#/legal/responsible-gaming') + '">Log in</a></div>';
+    const lim = S.rgLimit(u), nx = u.rg && u.rg.limitNext;
+    return '<div class="panel legal-tools"><h2 class="display">Your tools</h2>' +
+      '<div class="lab">Monthly subscription limit</div><p>You’re spending <b>' + U.money(S.monthlySpend()) + '/month</b>' + (lim ? ' of your <b>' + U.money(lim) + '</b> limit.' : '. No limit set.') + (nx ? ' <span class="gold">' + (nx.amount ? 'Changing to ' + U.money(nx.amount) : 'Limit removed') + ' on ' + U.day(nx.from) + '.</span>' : '') + '</p>' +
+      '<div class="rg-row"><label class="sr" for="rg-limit">Monthly limit in dollars</label><div class="input-prefix">$<input class="input" id="rg-limit" inputmode="numeric" placeholder="No limit" value="' + (lim || '') + '"></div><button class="btn btn-gold btn-sm" data-act="rg-limit">Save limit</button></div>' +
+      '<p class="fine">Lowering takes effect now. Raising or removing it takes 24 hours.</p>' +
+      '<div class="lab" style="margin-top:12px">Take a break or self-exclude</div><p>Lock your account for a set time. You’ll be logged out right away.</p>' +
+      '<div class="rg-row"><label class="sr" for="rg-len">How long</label><select class="input" id="rg-len"><option value="break:1">24 hours (break)</option><option value="break:7">7 days (break)</option><option value="break:30">30 days (break)</option><option value="exclude:182">6 months (self-exclusion)</option><option value="exclude:365">1 year (self-exclusion)</option><option value="exclude:1825">5 years (self-exclusion)</option></select><button class="btn btn-danger btn-sm" data-act="rg-break">Start</button></div>' +
+      '<p class="fine">Self-exclusion also cancels all your subscriptions and can’t be ended early.</p></div>';
+  }
+  function viewLegal(id) {
+    const L = window.CNG_LEGAL; const pg = id ? L.page(id) : null;
+    const nav = '<nav class="legal-nav" aria-label="Policies">' + L.PAGES.map((p) => '<a href="#/legal/' + p.id + '"' + (pg && p.id === pg.id ? ' aria-current="page"' : '') + '>' + esc(p.title) + '</a>').join('') + '</nav>';
+    const draft = '<div class="banner warn legal-draft">' + I.shield(18) + '<div><b>Draft for review.</b> These policies are a starting point, not legal advice. Have a lawyer licensed in your state review them, and fill in the highlighted items, before launch.</div></div>';
+    if (!pg) {
+      return shell('', '<div class="page legal r"><div class="page-head"><div><h1 class="title">Policies</h1><div class="subtitle">The rules for using Chalk &amp; Gold</div></div></div>' + draft +
+        '<div class="legal-grid">' + L.PAGES.map((p) => '<a class="panel legal-card" href="#/legal/' + p.id + '"><b>' + esc(p.title) + '</b><span class="muted">' + esc(p.short) + '</span></a>').join('') + '</div></div>');
+    }
+    const toc = pg.sections.length > 4 ? '<div class="panel legal-toc"><div class="lab">On this page</div>' + pg.sections.map((s, i) => '<button type="button" class="link-btn" data-act="legal-jump" data-v="ls' + i + '">' + esc(s[0]) + '</button>').join('') + '</div>' : '';
+    return shell('', '<div class="page legal r"><div class="legal-layout"><aside>' + nav + '</aside><article class="legal-body">' +
+      '<a href="#/legal" class="muted" style="font-size:14px;font-weight:600">← All policies</a><h1 class="title">' + esc(pg.title) + '</h1><div class="subtitle">Effective ' + esc(L.CO.effective) + '</div>' + draft +
+      (pg.id === 'responsible-gaming' ? rgTools() : '') + toc +
+      pg.sections.map((s, i) => '<section id="ls' + i + '"><h2>' + esc(s[0]) + '</h2>' + s[1] + '</section>').join('') + '</article></div></div>');
+  }
+  function legalMount(id) {
+    const st = document.getElementById('legal-states');
+    if (st) {
+      const label = { legal: 'Legal (online)', retail: 'In person only', none: 'Not legal yet' };
+      st.innerHTML = '<div class="scroll-x"><table class="tbl"><thead><tr><th>State</th><th>Minimum age</th><th>Sports betting</th></tr></thead><tbody>' +
+        ST.STATES.map((x) => '<tr><td>' + esc(x.name) + '</td><td>' + x.age + '+</td><td>' + label[x.status] + (x.note ? '<div class="muted" style="font-size:12px">' + esc(x.note) + '</div>' : '') + '</td></tr>').join('') +
+        '</tbody></table></div><p class="fine">Laws change. Last checked ' + esc(ST.UPDATED) + '. Minimum age to join is never under 18.</p>';
+    }
+    const cf = document.getElementById('contact-form');
+    if (cf) {
+      const u = me();
+      cf.innerHTML = '<div class="panel" style="display:flex;flex-direction:column;gap:14px;padding:20px">' +
+        '<div class="field"><label class="lab" for="ct-topic">Topic</label><select class="input" id="ct-topic"><option>Account or login</option><option>Billing or refund</option><option>Report a problem or user</option><option>Privacy request</option><option>Responsible gaming</option><option>Something else</option></select></div>' +
+        '<div class="field"><label class="lab" for="ct-email">Your email</label><input class="input" id="ct-email" type="email" autocomplete="email" value="' + esc(u ? u.email : '') + '"></div>' +
+        '<div class="field"><label class="lab" for="ct-msg">Message</label><textarea class="input" id="ct-msg" rows="5" maxlength="2000"></textarea></div>' +
+        '<div class="hint bad" id="ct-err" role="alert"></div><button class="btn btn-gold" style="align-self:flex-start" data-act="contact-send">Send message</button></div>';
+    }
+  }
+
   // ================= router =================
   function parse() {
     const raw = location.hash.replace(/^#/, '') || '/';
@@ -656,12 +712,14 @@
     else if (a === 'verify') html = viewVerify(params);
     else if (a === 'invite') html = viewInvite();
     else if (a === 'share' && b) html = viewShare(b);
+    else if (a === 'legal') { html = viewLegal(b); const pg = window.CNG_LEGAL.page(b); title = (pg ? pg.title : 'Policies') + ' \u00b7 Chalk & Gold'; }
     else if (a === 'admin') { html = viewAdmin(); title = 'Admin · Chalk & Gold'; }
     else html = shell('', '<div class="page slim"><div class="panel empty"><h1 class="title">Page not found</h1><a class="btn btn-gold" href="#/">Back home</a></div></div>');
     if (html === '') return;
     document.title = title;
     app.innerHTML = html;
     if (a === 'signup') signupCheck();
+    if (a === 'legal') legalMount(b);
     const msgs = document.getElementById('msgs'); if (msgs) msgs.scrollTop = msgs.scrollHeight;
     if (!render.keepScroll) window.scrollTo(0, 0);
     render.keepScroll = false;
@@ -747,6 +805,26 @@
     'toggle-menu': (el) => { const open = el.getAttribute('aria-expanded') === 'true'; closeMenus(); if (!open) openMenu(el, el.dataset.menu); },
     logout: () => { S.logOut(); U.toast('Logged out'); go('#/login'); },
     reset: () => { U.modal('<h2>Reset the demo?</h2><p>This clears every account, subscription, slip and message you made in this browser and brings back the sample data.</p><div class="modal-actions"><button class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-gold" data-act="reset-yes">Reset</button></div>'); },
+    'rg-limit': () => {
+      const v = document.getElementById('rg-limit').value.trim(); const n = v === '' ? 0 : Math.floor(+v);
+      if (v !== '' && (!(n > 0) || n > 10000)) { U.toast('Enter a whole dollar amount, or leave it empty for no limit'); return; }
+      const when = S.setLimit(n); U.toast(when === 'now' ? 'Limit set to ' + U.money(n) + '/month' : (n ? 'Your new limit of ' + U.money(n) : 'Removing your limit') + ' starts in 24 hours'); rerender();
+    },
+    'rg-break': () => {
+      const sel = document.getElementById('rg-len'); const [kind, days] = sel.value.split(':'); const label = sel.options[sel.selectedIndex].text;
+      U.modal('<h2>' + (kind === 'exclude' ? 'Self-exclude for ' : 'Take a break for ') + esc(label) + '?</h2><p>' + (kind === 'exclude'
+        ? 'You’ll be logged out and <b>all your subscriptions will be cancelled</b> (no renewals). You can’t log in, subscribe or post until it ends, and <b>it can’t be undone early</b>.'
+        : 'You’ll be logged out and can’t log in until it ends. Your subscriptions stay as they are; cancel them first if you don’t want them to renew.') + '</p><p class="fine">If betting is causing problems, free help is available 24/7 at 1-800-GAMBLER.</p><div class="modal-actions"><button class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-danger" data-act="rg-break-yes" data-kind="' + kind + '" data-days="' + days + '">Yes, start now</button></div>');
+    },
+    'rg-break-yes': (el) => { S.takeBreak(+el.dataset.days, el.dataset.kind); U.closeModal(); U.toast(el.dataset.kind === 'exclude' ? 'Self-exclusion started' : 'Break started'); go('#/legal/responsible-gaming'); },
+    'contact-send': () => {
+      const t = document.getElementById('ct-topic').value, e = document.getElementById('ct-email').value.trim(), m = document.getElementById('ct-msg').value.trim(); const err = document.getElementById('ct-err');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { err.textContent = 'Enter an email we can reply to.'; return; }
+      if (m.length < 10) { err.textContent = 'Tell us a bit more (10+ characters).'; return; }
+      S.contact({ topic: t, email: e, message: m.slice(0, 2000) });
+      document.getElementById('contact-form').innerHTML = '<div class="banner">' + I.check(18) + '<div>Thanks, we got your message. Demo: nothing is emailed. In the live site we reply within 2 business days.</div></div>';
+    },
+    'legal-jump': (el) => { const t = document.getElementById(el.dataset.v); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
     'reset-yes': async () => { await S.reset(); Object.assign(ui, { post: null, verify: null, price: null, edit: null, signup: { role: 'fan' } }); U.toast('Demo data reset'); go('#/'); },
     'close-modal': () => { U.closeModal(); if (ui.tailDirty) { ui.tailDirty = false; rerender(); } },
     'feed-tab': (el) => go(el.dataset.v === 'discover' ? '#/discover' : el.dataset.v === 'top' ? '#/top' : '#/following'),
@@ -770,7 +848,7 @@
       S.report({ kind: box.dataset.kind, target: box.dataset.target, handle: box.dataset.handle, user: box.dataset.user, reason: pick ? pick.dataset.reason : 'Something else' });
       U.closeModal(); U.toast('Thanks. We’ll review it.');
     },
-    pay: (el) => locIntro(el.dataset.h, 'pay'),
+    pay: (el) => { if (overLimit(el.dataset.h)) return; locIntro(el.dataset.h, 'pay'); },
     'loc-go': async (el) => {
       const h = el.dataset.h, mode = el.dataset.mode;
       locBody('<h2>Checking your location…</h2><p>Allow location when your browser asks.</p>');
@@ -781,6 +859,7 @@
     'pay-yes': (el) => {
       const h = el.dataset.h;
       if (me().verify !== 'verified') { go('#/verify'); return; }
+      if (overLimit(h)) return;
       if (!ui.locOk || ui.locOk.h !== h || Date.now() - ui.locOk.at > 10 * 60e3) { locIntro(h, el.dataset.mode || 'pay'); return; }
       S.subscribe(h); const rec = S.mySubs()[h]; if (rec) { rec.locState = ui.locOk.code; rec.locAt = ui.locOk.at; S.save(); }
       ui.locOk = null; U.closeModal();
@@ -789,7 +868,7 @@
     },
     'ask-cancel': (el) => { const h = el.dataset.h; const rec = S.mySubs()[h]; U.modal('<h2>Unsubscribe from ' + esc(h) + '?</h2><p>You won’t be charged again. You’ll still see ' + esc(h) + '’s slips until ' + U.day(rec.renews) + '.</p><div class="modal-actions"><button class="btn btn-danger" data-act="cancel-yes" data-h="' + esc(h) + '">Unsubscribe</button><button class="btn btn-gold" data-act="close-modal">Keep subscription</button></div>', { label: 'Confirm unsubscribe' }); },
     'cancel-yes': (el) => { S.cancel(el.dataset.h); U.closeModal(); U.toast('Subscription canceled'); rerender(); },
-    resub: (el) => { if (me().verify !== 'verified') { go('#/verify?next=' + encodeURIComponent('#/subscriptions')); return; } locIntro(el.dataset.h, 'resub'); },
+    resub: (el) => { if (me().verify !== 'verified') { go('#/verify?next=' + encodeURIComponent('#/subscriptions')); return; } if (overLimit(el.dataset.h)) return; locIntro(el.dataset.h, 'resub'); },
     role: (el) => { ui.signup.role = el.dataset.v; render(); },
     'name-rules': () => U.modal('<h2>Username rules</h2><div class="lab gold">Allowed</div><p>3 to 20 characters. Letters, numbers, underscores ( _ ) and periods ( . ). Must start with a letter. Not case-sensitive: LockKing and lockking are the same name.</p><div class="lab" style="color:var(--lost)">Not allowed</div><p>Spaces, emojis or symbols like @ # $ !. Two periods or underscores in a row, or ending with a period. Names already taken. Hate, slurs, sexual or violent words, or bullying. Pretending to be someone else: real people, other bettors, sportsbooks, teams or leagues. Words that look official: admin, support, mod, staff, chalkngold. Personal info like phone numbers or emails. Promoting other sites or selling picks outside Chalk &amp; Gold.</p><p class="muted" style="font-size:13px">Names that break these rules can be changed or removed. Bettors can change their username once every 30 days.</p><div class="modal-actions"><button class="btn btn-gold" data-act="close-modal">Got it</button></div>', { label: 'Username rules' }),
     social: (el) => U.toast(el.dataset.v + ' sign-in turns on with the live login service'),
@@ -855,7 +934,7 @@
       const hits = S.bettors().filter((b) => b.handle.toLowerCase().indexOf(q) >= 0 || b.sports.some((s) => U.sport(s).label.toLowerCase().indexOf(q) >= 0)).slice(0, 6);
       box.innerHTML = '<div class="search-results" role="listbox" aria-label="Bettors">' + (hits.length ? hits.map((b) => '<a role="option" href="#/u/' + esc(b.handle) + '">' + U.avatar(b, 32) + '<span style="flex:1"><b>' + esc(b.handle) + '</b><br><span class="muted" style="font-size:12px">' + b.sports.map((s) => esc(U.sport(s).label)).join(' · ') + ' · ' + U.money(b.price) + '/mo</span></span></a>').join('') : '<div class="muted" style="padding:10px;font-size:14px">No bettors match “' + esc(el.value) + '”</div>') + '</div>';
     }
-    else if (k === 'su-u' || k === 'su-p' || k === 'su-d' || k === 'su-e' || k === 'su-s') signupCheck();
+    else if (k === 'su-u' || k === 'su-p' || k === 'su-d' || k === 'su-e' || k === 'su-s' || k === 'su-t') signupCheck();
     else if (k === 'post-field') ui.post[el.dataset.k] = el.value;
     else if (k === 'leg') {
       ui.post.legs[+el.dataset.i][el.dataset.k] = el.value;
@@ -870,7 +949,7 @@
     else if (k === 'id-field') { ui.verify[el.dataset.k] = el.value; const u = me(); const pr = idProblems(ui.verify, u); document.getElementById('id-check').innerHTML = idCheckHtml(pr, ui.verify); document.getElementById('verify-next').disabled = !!pr.block; }
     else if (k === 'verify-file') { const f = el.files[0]; if (f && /^image\//.test(f.type)) { ui.verify[el.dataset.k] = URL.createObjectURL(f); rerender(); } }
   });
-  document.addEventListener('change', (e) => { if (e.target.matches('select[data-input="post-field"]')) ui.post[e.target.dataset.k] = e.target.value; if (e.target.id === 'su-s') signupCheck(); });
+  document.addEventListener('change', (e) => { if (e.target.matches('select[data-input="post-field"]')) ui.post[e.target.dataset.k] = e.target.value; if (e.target.id === 'su-s' || e.target.id === 'su-t') signupCheck(); });
 
   document.addEventListener('submit', async (e) => {
     const f = e.target; const kind = f.dataset.form; if (!kind) return;
@@ -885,7 +964,7 @@
       const err = document.getElementById('su-err'); err.textContent = '';
       const role = ui.signup.role;
       try {
-        await S.signUp({ username: document.getElementById('su-u').value.trim(), email: document.getElementById('su-e').value.trim(), password: document.getElementById('su-p').value, birthday: document.getElementById('su-d').value, state: document.getElementById('su-s').value, role });
+        await S.signUp({ username: document.getElementById('su-u').value.trim(), email: document.getElementById('su-e').value.trim(), password: document.getElementById('su-p').value, birthday: document.getElementById('su-d').value, state: document.getElementById('su-s').value, role, terms: document.getElementById('su-t').checked });
         ui.signup = { role: 'fan' };
         const next = parse().params.next;
         U.toast('Account created');
