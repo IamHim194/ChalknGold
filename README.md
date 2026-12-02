@@ -50,6 +50,7 @@ Rules from the plan that are built in:
 - Usernames, bios, chat, slip notes and price-change messages all go through the same blocked-words check (look-alike characters, repeated letters and `_`/`.` tricks are undone first; an allow-list avoids false alarms). Reserved names (admin, support, mod, chalkngold, sportsbooks, leagues) are blocked. Rejected names are never echoed back.
 - Age by state: sign-up asks which state you live in. The minimum age is 18 in DC, Montana, New Hampshire, Rhode Island and Wyoming (their legal sports betting age) and 21 everywhere else, including states where betting isn't legal and states with mixed rules (Colorado, North Dakota, Washington). Kentucky is 21 since its July 2026 change. The table is in `js/states.js`, researched December 2026. **Have a lawyer confirm it before launch**, and the live site should confirm location (e.g. ID or geolocation) instead of trusting the state a user picks.
 - ID check for location and age: fans verify once before they can subscribe, bettors before they can charge (bettors also get an admin review). The state on the driver's license or state ID must match the account's state, the person must meet that state's minimum age, and the ID can't be expired. Passports aren't accepted because they don't show a state. If someone moved, they can switch their account to the state on their ID. In the demo the person types the ID details; in the live site the verification partner reads them from the ID's barcode. Only the state, birth date and pass/fail are kept, never the photos.
+- Device location check at payment: before every subscribe or resubscribe, the browser asks to share location and the site works out which state the device is in (on the device, using `js/state-shapes.js`; coordinates are never sent or saved). The person must meet both their home state's and their current state's minimum age, and payments from outside the 50 states and DC are refused. Only the state and time are kept (admin can see each account's last payment location). A demo-only state picker appears when the browser can't share location; turn it off with `DEMO_LOCATION_FALLBACK = false` in `js/app.js` before launch. The live site should add a fraud-resistant location service at checkout that can spot VPNs and faked GPS.
 - Passwords: 8+ characters with a letter and a number, common passwords rejected, 5 wrong tries pauses login for a few minutes.
 - Report button on every slip, chat message and profile; admin can remove, strike (3 strikes = ban in the demo) or dismiss.
 - Price change: 20% platform fee shown live; "change for everyone" notifies current subscribers and starts at their next renewal, at least 7 days out.
@@ -75,6 +76,8 @@ css/styles.css      all styles (colors and type from the canvas)
 js/wordlist.js      blocked-words list (base64) + allow-list, from the Sign up design
 js/data.js          sample bettors, slips, chat
 js/states.js        minimum account age for all 50 states + DC
+js/location.js      device location check at payment
+js/state-shapes.js  US state borders (us-atlas, US Census data, ISC license), loaded only at payment
 js/moderation.js    username / text / password / age rules
 js/store.js         demo data store (localStorage)
 js/ui.js            icons, logo, formatting, odds math, modal, toast

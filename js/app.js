@@ -300,7 +300,7 @@
       '<h2 style="margin:8px 0 0;font-size:16px">What you get</h2><div style="display:flex;flex-direction:column;gap:14px;font-size:15px;color:var(--ink-2)">' + perks.map((p) => '<div class="list-row" style="gap:10px"><span class="gold">' + I.check(18) + '</span>' + esc(p) + '</div>').join('') + '</div></section>' +
       '<section class="panel" style="flex:1 1 340px;display:flex;flex-direction:column;gap:12px"><div class="kv"><span class="k">Monthly subscription</span><span>' + U.money(b.price, true) + '</span></div><div class="kv"><span class="k">Renews</span><span>' + U.dayYear(renew) + '</span></div><div class="rule gold"></div><div class="kv total"><span>Due today</span><span>' + U.money(b.price, true) + '</span></div>' +
       '<button class="btn btn-gold btn-lg" data-act="pay" data-h="' + esc(b.handle) + '">Pay ' + U.money(b.price, true) + ' &amp; subscribe</button>' +
-      '<p class="fine">Demo: no card is charged. In the live site, payment is handled securely by [Payment Provider] and Chalk &amp; Gold never sees your card. For entertainment only, not betting advice. ' + AGE_LINE + '</p></section></div></div>');
+      '<p class="fine">Before paying, we check which state your device is in so that state’s age rule applies. Demo: no card is charged. In the live site, payment is handled securely by [Payment Provider] and Chalk &amp; Gold never sees your card. For entertainment only, not betting advice. ' + AGE_LINE + '</p></section></div></div>');
   }
 
   function viewSubscriptions() {
@@ -596,8 +596,8 @@
       '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Open reports (' + reports.length + ')</h2>' +
       (reports.length ? '<div class="panel scroll-x"><table class="tbl"><thead><tr><th>When</th><th>What</th><th>Reason</th><th>From</th><th></th></tr></thead><tbody>' + reports.map(reportRow).join('') + '</tbody></table></div>' : '<div class="panel muted">No open reports. Use any Report button to try this out.</div>') +
       '<p class="muted" style="font-size:13px">Strike rule in this demo: 3 strikes and the account is banned. The plan still has to settle the real rule.</p>' +
-      '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Accounts</h2><div class="panel scroll-x"><table class="tbl"><thead><tr><th>User</th><th>State</th><th>Type</th><th>ID</th><th>Strikes</th><th>Status</th></tr></thead><tbody>' +
-      st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.role) + '</td><td>' + (x.role === 'admin' ? '—' : esc(x.verify) + (x.idState ? ' (' + esc(x.idState) + ')' : '')) + '</td><td>' + (x.strikes || 0) + '</td><td>' + (x.banned ? '<span class="badge lost">BANNED</span>' : '<span class="badge outline">Active</span>') + '</td></tr>').join('') + '</tbody></table></div></div>');
+      '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Accounts</h2><div class="panel scroll-x"><table class="tbl"><thead><tr><th>User</th><th>State</th><th>Type</th><th>ID</th><th>Last pay location</th><th>Strikes</th><th>Status</th></tr></thead><tbody>' +
+      st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.role) + '</td><td>' + (x.role === 'admin' ? '—' : esc(x.verify) + (x.idState ? ' (' + esc(x.idState) + ')' : '')) + '</td><td>' + (x.lastLoc ? esc(x.lastLoc.code) + ' · ' + U.rel(x.lastLoc.at) + (x.lastLoc.how === 'demo' ? ' (demo pick)' : '') : '—') + '</td><td>' + (x.strikes || 0) + '</td><td>' + (x.banned ? '<span class="badge lost">BANNED</span>' : '<span class="badge outline">Active</span>') + '</td></tr>').join('') + '</tbody></table></div></div>');
   }
 
   // ================= router =================
@@ -646,6 +646,34 @@
   const rerender = () => { render.keepScroll = true; const y = window.scrollY; render(); window.scrollTo(0, y); };
 
   // ================= events =================
+  // ----- device location check at payment -----
+  const DEMO_LOCATION_FALLBACK = true; // demo only: lets testers pick a state when the browser can't share location. Remove for launch.
+  function locIntro(h, mode) {
+    U.modal('<h2>Confirm where you are</h2><p>Before you pay, we check which state your device is in right now, so the age rule for that state applies. Your browser will ask to share your location.</p><p class="muted" style="font-size:13px">We only keep the state and the time of the check, never your exact location.</p><div class="modal-actions"><button class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-gold" data-act="loc-go" data-h="' + esc(h) + '" data-mode="' + mode + '">Share my location</button></div>', { label: 'Location check' });
+  }
+  function locBody(html) { const m = document.querySelector('.modal'); if (m) { m.innerHTML = html; const f = m.querySelector('button, select'); if (f) f.focus(); } }
+  function locResult(h, mode, code, how) {
+    const u = me(); const loc = ST.byCode(code); const home = ST.byCode(u.idState || u.state);
+    const need = Math.max(ST.minAge(code), ST.minAge(u.idState || u.state)); const age = M.ageFrom(u.birthday);
+    S.updateUser(u.username, { lastLoc: { code, at: Date.now(), how } });
+    if (age < need) {
+      locBody('<h2>Not available where you are</h2><p>Your device is in ' + esc(loc.name) + ', where the minimum age is ' + ST.minAge(code) + '. You can subscribe when you’re somewhere you meet the age rule' + (home && home.code !== code ? ' (your home state, ' + esc(home.name) + ', is ' + home.age + '+)' : '') + '.</p><div class="modal-actions"><button class="btn btn-gold" data-act="close-modal">OK</button></div>');
+      return;
+    }
+    ui.locOk = { h, code, at: Date.now() };
+    const b = S.bettor(h);
+    locBody('<h2>' + (mode === 'resub' ? 'Resubscribe to ' : 'Subscribe to ') + esc(b.handle) + '</h2><div class="banner" style="font-size:14px">' + I.check(18) + '<div>Location checked: <b>' + esc(loc.name) + '</b>' + (how === 'demo' ? ' (demo pick)' : '') + '</div></div><p>Demo: no card is charged. In the live site this opens [Payment Provider]’s secure checkout for ' + U.money(mode === 'resub' && S.mySubs()[h] ? S.mySubs()[h].price : b.price, true) + '/month.</p><div class="modal-actions"><button class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-gold" data-act="pay-yes" data-h="' + esc(h) + '" data-mode="' + mode + '">' + (mode === 'resub' ? 'Resubscribe' : 'Subscribe') + '</button></div>');
+  }
+  function locError(h, mode, err) {
+    const msg = err.code === 'denied' ? 'Location is turned off for this site. To subscribe, allow location for Chalk & Gold in your browser settings, then try again.'
+      : err.code === 'timeout' ? 'Your device took too long to find its location. Check that location services are on, then try again.'
+      : err.code === 'unsupported' ? 'This browser can’t share its location. Try a different browser or your phone.'
+      : err.code === 'outside' ? 'Your device appears to be outside the 50 states and DC' + (err.name ? ' (' + esc(err.name) + ')' : '') + '. Subscriptions are only available inside the US states and DC.'
+      : 'We couldn’t confirm your location. Try again.';
+    const demo = DEMO_LOCATION_FALLBACK && err.code !== 'outside' ? '<div class="demo-box" style="display:flex;flex-direction:column;gap:8px"><b class="gold">Demo only</b><span>Browser location often doesn’t work inside previews. Pick a state to keep testing:</span><label class="sr" for="loc-demo">Pretend I’m in</label><select class="input" id="loc-demo">' + ST.STATES.map((x) => '<option value="' + x.code + '"' + (x.code === (me().idState || me().state) ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select><button class="btn btn-line btn-sm" data-act="loc-demo" data-h="' + esc(h) + '" data-mode="' + mode + '">Use this state</button></div>' : '';
+    locBody('<h2>' + (err.code === 'outside' ? 'Outside the US' : 'Location needed') + '</h2><p>' + msg + '</p>' + demo + '<div class="modal-actions"><button class="btn btn-quiet" data-act="close-modal">Cancel</button>' + (err.code !== 'outside' ? '<button class="btn btn-gold" data-act="loc-go" data-h="' + esc(h) + '" data-mode="' + mode + '">Try again</button>' : '') + '</div>');
+  }
+
   function reportModal(d) {
     if (!me()) { go('#/login'); return; }
     const reasons = d.kind === 'slip' ? ['Fake or edited slip', 'Posted after the game started', 'Spam or selling picks elsewhere', 'Something else'] : d.kind === 'message' ? ['Hate, slurs or harassment', 'Spam or scam', 'Sexual or violent content', 'Something else'] : ['Offensive name or bio', 'Pretending to be someone else', 'Fake record', 'Something else'];
@@ -672,14 +700,26 @@
       S.report({ kind: box.dataset.kind, target: box.dataset.target, handle: box.dataset.handle, user: box.dataset.user, reason: pick ? pick.dataset.reason : 'Something else' });
       U.closeModal(); U.toast('Thanks. We’ll review it.');
     },
-    pay: (el) => {
-      const b = S.bettor(el.dataset.h);
-      U.modal('<h2>Confirm demo payment</h2><p>This is the demo, so no card is charged. In the live site this button opens [Payment Provider]’s secure checkout for ' + U.money(b.price, true) + '/month.</p><div class="modal-actions"><button class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-gold" data-act="pay-yes" data-h="' + esc(b.handle) + '">Subscribe</button></div>');
+    pay: (el) => locIntro(el.dataset.h, 'pay'),
+    'loc-go': async (el) => {
+      const h = el.dataset.h, mode = el.dataset.mode;
+      locBody('<h2>Checking your location…</h2><p>Allow location when your browser asks.</p>');
+      try { const r = await window.CNG_LOC.detect(); if (r.outside) locError(h, mode, { code: 'outside', name: r.name }); else locResult(h, mode, r.code, 'device'); }
+      catch (err) { locError(h, mode, err && err.code ? err : { code: 'unavailable' }); }
     },
-    'pay-yes': (el) => { if (me().verify !== 'verified') { go('#/verify'); return; } S.subscribe(el.dataset.h); U.closeModal(); U.toast('Subscribed to ' + el.dataset.h); render(); },
+    'loc-demo': (el) => locResult(el.dataset.h, el.dataset.mode, document.getElementById('loc-demo').value, 'demo'),
+    'pay-yes': (el) => {
+      const h = el.dataset.h;
+      if (me().verify !== 'verified') { go('#/verify'); return; }
+      if (!ui.locOk || ui.locOk.h !== h || Date.now() - ui.locOk.at > 10 * 60e3) { locIntro(h, el.dataset.mode || 'pay'); return; }
+      S.subscribe(h); const rec = S.mySubs()[h]; if (rec) { rec.locState = ui.locOk.code; rec.locAt = ui.locOk.at; S.save(); }
+      ui.locOk = null; U.closeModal();
+      U.toast((el.dataset.mode === 'resub' ? 'Resubscribed to ' : 'Subscribed to ') + h);
+      if (el.dataset.mode === 'resub') rerender(); else render();
+    },
     'ask-cancel': (el) => { const h = el.dataset.h; const rec = S.mySubs()[h]; U.modal('<h2>Unsubscribe from ' + esc(h) + '?</h2><p>You won’t be charged again. You’ll still see ' + esc(h) + '’s slips until ' + U.day(rec.renews) + '.</p><div class="modal-actions"><button class="btn btn-danger" data-act="cancel-yes" data-h="' + esc(h) + '">Unsubscribe</button><button class="btn btn-gold" data-act="close-modal">Keep subscription</button></div>', { label: 'Confirm unsubscribe' }); },
     'cancel-yes': (el) => { S.cancel(el.dataset.h); U.closeModal(); U.toast('Subscription canceled'); rerender(); },
-    resub: (el) => { if (me().verify !== 'verified') { go('#/verify?next=' + encodeURIComponent('#/subscriptions')); return; } S.subscribe(el.dataset.h); U.toast('Resubscribed to ' + el.dataset.h); rerender(); },
+    resub: (el) => { if (me().verify !== 'verified') { go('#/verify?next=' + encodeURIComponent('#/subscriptions')); return; } locIntro(el.dataset.h, 'resub'); },
     role: (el) => { ui.signup.role = el.dataset.v; render(); },
     'name-rules': () => U.modal('<h2>Username rules</h2><div class="lab gold">Allowed</div><p>3 to 20 characters. Letters, numbers, underscores ( _ ) and periods ( . ). Must start with a letter. Not case-sensitive: LockKing and lockking are the same name.</p><div class="lab" style="color:var(--lost)">Not allowed</div><p>Spaces, emojis or symbols like @ # $ !. Two periods or underscores in a row, or ending with a period. Names already taken. Hate, slurs, sexual or violent words, or bullying. Pretending to be someone else: real people, other bettors, sportsbooks, teams or leagues. Words that look official: admin, support, mod, staff, chalkngold. Personal info like phone numbers or emails. Promoting other sites or selling picks outside Chalk &amp; Gold.</p><p class="muted" style="font-size:13px">Names that break these rules can be changed or removed. Bettors can change their username once every 30 days.</p><div class="modal-actions"><button class="btn btn-gold" data-act="close-modal">Got it</button></div>', { label: 'Username rules' }),
     social: (el) => U.toast(el.dataset.v + ' sign-in turns on with the live login service'),
