@@ -3,8 +3,8 @@
 // Fill in the CO values below once, and every page updates.
 (function () {
   const CO = {
-    name: 'Chalk & Gold LLC',            // the exact name on your LLC filing
-    formedIn: '[state where your LLC was formed]',
+    name: 'ChalknGold LLC',              // the exact name on your LLC filing
+    formedIn: 'Texas',
     address: '[business mailing address]',
     support: 'support@chalkngold.com',
     privacy: 'privacy@chalkngold.com',
