@@ -5,7 +5,7 @@
   const CO = {
     name: 'ChalknGold LLC',              // the exact name on your LLC filing
     formedIn: 'Texas',
-    address: '[business mailing address]',
+    address: '27938 Roberta Rd, San Benito, TX 78586',
     support: 'support@chalkngold.com',
     privacy: 'privacy@chalkngold.com',
     legal: 'legal@chalkngold.com',
