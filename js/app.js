@@ -5,6 +5,8 @@
   const app = document.getElementById('app');
   const ui = { feedTab: 'following', sport: 'all', lbSport: 'all', lbPeriod: 'month', post: null, verify: null, price: null, signup: { role: 'fan' }, profileTab: 'slips' };
   const SITE = 'chalkngold.com';
+  const ST = window.CNG_STATES;
+  const AGE_LINE = 'Must be 21+ (18+ in ' + ST.EIGHTEEN.join(', ') + ').';
 
   // ================= helpers =================
   const me = () => S.user();
@@ -55,7 +57,7 @@
     return '<nav class="tabbar" aria-label="Main">' + items.map(([k, h, ic, t]) => '<a href="' + h + '"' + (k === active ? ' aria-current="page"' : '') + '>' + ic + t + '</a>').join('') + '</nav>';
   }
   function footer() {
-    return '<footer class="foot"><span>For entertainment only, not betting advice. Must be 21+. If you or someone you know has a gambling problem, call 1-800-GAMBLER.</span><span>© 2026 Chalk &amp; Gold</span></footer>';
+    return '<footer class="foot"><span>For entertainment only, not betting advice. ' + AGE_LINE + ' If you or someone you know has a gambling problem, call 1-800-GAMBLER.</span><span>© 2026 Chalk &amp; Gold</span></footer>';
   }
   function shell(active, body) { return header(active) + body + footer() + tabbar(active); }
 
@@ -293,7 +295,7 @@
       '<h2 style="margin:8px 0 0;font-size:16px">What you get</h2><div style="display:flex;flex-direction:column;gap:14px;font-size:15px;color:var(--ink-2)">' + perks.map((p) => '<div class="list-row" style="gap:10px"><span class="gold">' + I.check(18) + '</span>' + esc(p) + '</div>').join('') + '</div></section>' +
       '<section class="panel" style="flex:1 1 340px;display:flex;flex-direction:column;gap:12px"><div class="kv"><span class="k">Monthly subscription</span><span>' + U.money(b.price, true) + '</span></div><div class="kv"><span class="k">Renews</span><span>' + U.dayYear(renew) + '</span></div><div class="rule gold"></div><div class="kv total"><span>Due today</span><span>' + U.money(b.price, true) + '</span></div>' +
       '<button class="btn btn-gold btn-lg" data-act="pay" data-h="' + esc(b.handle) + '">Pay ' + U.money(b.price, true) + ' &amp; subscribe</button>' +
-      '<p class="fine">Demo: no card is charged. In the live site, payment is handled securely by [Payment Provider] and Chalk &amp; Gold never sees your card. For entertainment only, not betting advice. Must be 21+.</p></section></div></div>');
+      '<p class="fine">Demo: no card is charged. In the live site, payment is handled securely by [Payment Provider] and Chalk &amp; Gold never sees your card. For entertainment only, not betting advice. ' + AGE_LINE + '</p></section></div></div>');
   }
 
   function viewSubscriptions() {
@@ -368,30 +370,34 @@
       '<div class="field"><label class="lab" for="su-u">Username</label><div class="input-prefix" id="su-u-box">@<input class="input" id="su-u" name="username" autocomplete="username" maxlength="20" data-input="su-u" value="' + esc(ui.signup.u || '') + '"></div><div class="hint" id="su-u-msg" aria-live="polite"></div><div class="rules" id="su-rules"></div><button type="button" class="link-btn" style="align-self:flex-start;padding:4px 0;min-height:0;color:var(--gold)" data-act="name-rules">See all username rules</button></div>' +
       '<div class="field"><label class="lab" for="su-e">Email</label><input class="input" id="su-e" type="email" name="email" autocomplete="email" data-input="su-e" value="' + esc(ui.signup.e || '') + '"></div>' +
       '<div class="field"><label class="lab" for="su-p">Password</label><input class="input" id="su-p" type="password" name="password" autocomplete="new-password" data-input="su-p"><div class="hint" id="su-p-msg">8+ with a letter and number</div></div>' +
-      '<div class="field"><label class="lab" for="su-d">Birthday</label><input class="input" id="su-d" type="date" name="birthday" data-input="su-d" value="' + esc(ui.signup.d || '') + '"><div class="hint" id="su-d-msg">Must be 21+</div></div>' +
+      '<div class="field"><label class="lab" for="su-s">State you live in</label><select class="input" id="su-s" data-input="su-s"><option value="">Choose your state</option>' + ST.STATES.map((x) => '<option value="' + x.code + '"' + (ui.signup.s === x.code ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select><div class="hint" id="su-s-msg"></div></div>' +
+      '<div class="field"><label class="lab" for="su-d">Birthday</label><input class="input" id="su-d" type="date" name="birthday" data-input="su-d" value="' + esc(ui.signup.d || '') + '"><div class="hint" id="su-d-msg">Choose your state first</div></div>' +
       (bettor ? '<div class="banner">' + I.shield(18) + '<div>Bettors verify their ID (driver’s license, state ID or passport) before charging subscribers. You can post free slips right away.</div></div>' : '') +
       '<div class="hint bad" id="su-err" role="alert"></div>' +
       '<button class="btn btn-gold btn-lg" id="su-go" disabled>' + (bettor ? 'Create bettor account' : 'Create account') + '</button>' +
       '<div class="or">OR</div><div class="seg"><button type="button" data-act="social" data-v="Apple">Apple</button><button type="button" data-act="social" data-v="Google">Google</button></div>' +
       '<p style="text-align:center;margin:0;font-size:14px" class="muted">Have an account? <a href="#/login' + (params.next ? '?next=' + encodeURIComponent(params.next) : '') + '">Log in</a></p>' +
       '<p style="text-align:center;margin:0;font-size:14px" class="muted">Just browsing? <a href="#/discover">See the bettors first</a></p>' +
-      '<p class="fine">21+ only. By signing up you agree to the Terms and Community Rules. For entertainment, not betting advice.</p></form>';
+      '<p class="fine">' + AGE_LINE + ' We use your state’s legal sports betting age. By signing up you agree to the Terms and Community Rules. For entertainment, not betting advice.</p></form>';
     return authLayout(form);
   }
   function signupCheck() {
     const g = (id) => document.getElementById(id);
     if (!g('su-u')) return;
-    const u = g('su-u').value.trim(), p = g('su-p').value, d = g('su-d').value;
-    ui.signup.u = u; ui.signup.d = d; ui.signup.e = g('su-e').value;
+    const u = g('su-u').value.trim(), p = g('su-p').value, d = g('su-d').value, st = g('su-s').value;
+    ui.signup.u = u; ui.signup.d = d; ui.signup.e = g('su-e').value; ui.signup.s = st;
+    const state = ST.byCode(st), need = ST.minAge(st);
+    g('su-s-msg').textContent = !state ? '' : (state.status === 'none' ? 'Sports betting isn’t legal in ' + state.name + ' yet. You can still follow bettors and read their slips. ' : state.status === 'retail' ? 'In ' + state.name + ', sports betting is in person only. ' : '') + 'Minimum age here: ' + need + '.';
     const cu = M.checkUsername(u, S.nameTaken), cp = M.checkPassword(p, u), age = M.ageFrom(d);
     g('su-u-msg').textContent = cu.msg; g('su-u-msg').className = 'hint ' + (u ? (cu.ok ? 'ok' : 'bad') : '');
     g('su-u-box').classList.toggle('bad', !!u && !cu.ok);
     g('su-rules').innerHTML = cu.rules.map((r) => '<span style="color:' + (!u ? 'var(--muted)' : r.pass ? 'var(--gold)' : 'var(--lost)') + '">' + (!u ? '•' : r.pass ? '✓' : '✗') + ' ' + esc(r.text) + '</span>').join('');
     g('su-p-msg').textContent = cp.msg; g('su-p-msg').className = 'hint ' + (p ? (cp.ok ? 'ok' : 'bad') : '');
-    g('su-d-msg').textContent = !d ? 'Must be 21+' : age >= 21 ? '✓ 21+' : 'You must be 21+';
-    g('su-d-msg').className = 'hint ' + (d ? (age >= 21 ? 'ok' : 'bad') : '');
+    const ageOk = !!state && age >= need;
+    g('su-d-msg').textContent = !state ? 'Choose your state first' : !d ? 'Must be ' + need + '+ in ' + state.name : ageOk ? '✓ ' + need + '+' : 'You must be ' + need + '+ to join from ' + state.name;
+    g('su-d-msg').className = 'hint ' + (state && d ? (ageOk ? 'ok' : 'bad') : '');
     const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(g('su-e').value);
-    g('su-go').disabled = !(cu.ok && cp.ok && age >= 21 && emailOk);
+    g('su-go').disabled = !(cu.ok && cp.ok && ageOk && emailOk);
   }
   function viewLogin(params) {
     const form = '<form data-form="login" class="r" data-next="' + esc(params.next || '') + '"><h1 class="title" style="font-size:28px">Welcome back</h1>' +
@@ -547,8 +553,8 @@
       '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Open reports (' + reports.length + ')</h2>' +
       (reports.length ? '<div class="panel scroll-x"><table class="tbl"><thead><tr><th>When</th><th>What</th><th>Reason</th><th>From</th><th></th></tr></thead><tbody>' + reports.map(reportRow).join('') + '</tbody></table></div>' : '<div class="panel muted">No open reports. Use any Report button to try this out.</div>') +
       '<p class="muted" style="font-size:13px">Strike rule in this demo: 3 strikes and the account is banned. The plan still has to settle the real rule.</p>' +
-      '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Accounts</h2><div class="panel scroll-x"><table class="tbl"><thead><tr><th>User</th><th>Type</th><th>ID</th><th>Strikes</th><th>Status</th></tr></thead><tbody>' +
-      st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.role) + '</td><td>' + (x.role === 'bettor' ? esc(x.verify) : '—') + '</td><td>' + (x.strikes || 0) + '</td><td>' + (x.banned ? '<span class="badge lost">BANNED</span>' : '<span class="badge outline">Active</span>') + '</td></tr>').join('') + '</tbody></table></div></div>');
+      '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Accounts</h2><div class="panel scroll-x"><table class="tbl"><thead><tr><th>User</th><th>State</th><th>Type</th><th>ID</th><th>Strikes</th><th>Status</th></tr></thead><tbody>' +
+      st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.role) + '</td><td>' + (x.role === 'bettor' ? esc(x.verify) : '—') + '</td><td>' + (x.strikes || 0) + '</td><td>' + (x.banned ? '<span class="badge lost">BANNED</span>' : '<span class="badge outline">Active</span>') + '</td></tr>').join('') + '</tbody></table></div></div>');
   }
 
   // ================= router =================
@@ -688,7 +694,7 @@
       const hits = S.bettors().filter((b) => b.handle.toLowerCase().indexOf(q) >= 0 || b.sports.some((s) => U.sport(s).label.toLowerCase().indexOf(q) >= 0)).slice(0, 6);
       box.innerHTML = '<div class="search-results" role="listbox" aria-label="Bettors">' + (hits.length ? hits.map((b) => '<a role="option" href="#/u/' + esc(b.handle) + '">' + U.avatar(b, 32) + '<span style="flex:1"><b>' + esc(b.handle) + '</b><br><span class="muted" style="font-size:12px">' + b.sports.map((s) => esc(U.sport(s).label)).join(' · ') + ' · ' + U.money(b.price) + '/mo</span></span></a>').join('') : '<div class="muted" style="padding:10px;font-size:14px">No bettors match “' + esc(el.value) + '”</div>') + '</div>';
     }
-    else if (k === 'su-u' || k === 'su-p' || k === 'su-d' || k === 'su-e') signupCheck();
+    else if (k === 'su-u' || k === 'su-p' || k === 'su-d' || k === 'su-e' || k === 'su-s') signupCheck();
     else if (k === 'post-field') ui.post[el.dataset.k] = el.value;
     else if (k === 'leg') {
       ui.post.legs[+el.dataset.i][el.dataset.k] = el.value;
@@ -702,7 +708,7 @@
     else if (k === 'price-msg') { ui.price.msg = el.value; document.getElementById('pr-count').textContent = el.value.length; }
     else if (k === 'verify-file') { const f = el.files[0]; if (f && /^image\//.test(f.type)) { ui.verify[el.dataset.k] = URL.createObjectURL(f); rerender(); } }
   });
-  document.addEventListener('change', (e) => { if (e.target.matches('select[data-input="post-field"]')) ui.post[e.target.dataset.k] = e.target.value; });
+  document.addEventListener('change', (e) => { if (e.target.matches('select[data-input="post-field"]')) ui.post[e.target.dataset.k] = e.target.value; if (e.target.id === 'su-s') signupCheck(); });
 
   document.addEventListener('submit', async (e) => {
     const f = e.target; const kind = f.dataset.form; if (!kind) return;
@@ -717,7 +723,7 @@
       const err = document.getElementById('su-err'); err.textContent = '';
       const role = ui.signup.role;
       try {
-        await S.signUp({ username: document.getElementById('su-u').value.trim(), email: document.getElementById('su-e').value.trim(), password: document.getElementById('su-p').value, birthday: document.getElementById('su-d').value, role });
+        await S.signUp({ username: document.getElementById('su-u').value.trim(), email: document.getElementById('su-e').value.trim(), password: document.getElementById('su-p').value, birthday: document.getElementById('su-d').value, state: document.getElementById('su-s').value, role });
         ui.signup = { role: 'fan' };
         const next = parse().params.next;
         U.toast('Account created');

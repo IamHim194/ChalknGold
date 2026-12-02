@@ -48,6 +48,7 @@ Rules from the plan that are built in:
 - Slips can't be posted after the game starts.
 - Bettors can post free slips right away but must verify their ID before charging subscribers.
 - Usernames, bios, chat, slip notes and price-change messages all go through the same blocked-words check (look-alike characters, repeated letters and `_`/`.` tricks are undone first; an allow-list avoids false alarms). Reserved names (admin, support, mod, chalkngold, sportsbooks, leagues) are blocked. Rejected names are never echoed back.
+- Age by state: sign-up asks which state you live in. The minimum age is 18 in DC, Montana, New Hampshire, Rhode Island and Wyoming (their legal sports betting age) and 21 everywhere else, including states where betting isn't legal and states with mixed rules (Colorado, North Dakota, Washington). Kentucky is 21 since its July 2026 change. The table is in `js/states.js`, researched December 2026. **Have a lawyer confirm it before launch**, and the live site should confirm location (e.g. ID or geolocation) instead of trusting the state a user picks.
 - Passwords: 8+ characters with a letter and a number, common passwords rejected, 5 wrong tries pauses login for a few minutes.
 - Report button on every slip, chat message and profile; admin can remove, strike (3 strikes = ban in the demo) or dismiss.
 - Price change: 20% platform fee shown live; "change for everyone" notifies current subscribers and starts at their next renewal, at least 7 days out.
@@ -72,6 +73,7 @@ index.html          page shell, fonts
 css/styles.css      all styles (colors and type from the canvas)
 js/wordlist.js      blocked-words list (base64) + allow-list, from the Sign up design
 js/data.js          sample bettors, slips, chat
+js/states.js        minimum account age for all 50 states + DC
 js/moderation.js    username / text / password / age rules
 js/store.js         demo data store (localStorage)
 js/ui.js            icons, logo, formatting, odds math, modal, toast

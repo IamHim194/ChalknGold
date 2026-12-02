@@ -52,6 +52,7 @@
     const s = load();
     if (s.users.length) return;
     const mk = async (username, role, extra) => {
+      extra = Object.assign({ state: { demo_fan: 'NJ', LockKing: 'NV', admin: 'TX' }[username] }, extra || {});
       const salt = newSalt();
       s.users.push(Object.assign({ username, email: username.toLowerCase().replace(/[^a-z0-9]/g, '') + '@demo.chalkngold.test', salt, hash: await hash('chalk2026', salt), role, birthday: '1994-05-12', verify: role === 'bettor' ? 'verified' : 'none', strikes: 0, banned: false, created: Date.now() }, extra || {}));
     };
@@ -76,12 +77,14 @@
     user() { const s = load(); return s.session ? s.users.find((u) => u.username === s.session) || null : null; },
     findUser(name) { const n = (name || '').toLowerCase(); return load().users.find((u) => u.username.toLowerCase() === n || u.email.toLowerCase() === n) || null; },
     nameTaken(lower) { return !!(S.findUser(lower) || SEED.BETTORS.some((b) => b.handle.toLowerCase() === lower)); },
-    async signUp({ username, email, password, birthday, role }) {
+    async signUp({ username, email, password, birthday, state, role }) {
+      if (!window.CNG_STATES.byCode(state)) throw new Error('Choose the state you live in.');
+      if (window.CNG_MOD.ageFrom(birthday) < window.CNG_STATES.minAge(state)) throw new Error('You must be ' + window.CNG_STATES.minAge(state) + '+ to join from there.');
       const s = load();
       if (S.nameTaken(username.toLowerCase())) throw new Error('That name is taken');
       if (s.users.some((u) => u.email.toLowerCase() === email.toLowerCase())) throw new Error('That email already has an account. Try logging in.');
       const salt = newSalt();
-      s.users.push({ username, email, salt, hash: await hash(password, salt), role, birthday, verify: 'none', strikes: 0, banned: false, created: Date.now() });
+      s.users.push({ username, email, salt, hash: await hash(password, salt), role, birthday, state, verify: 'none', strikes: 0, banned: false, created: Date.now() });
       if (role === 'bettor') s.profiles[username] = { bio: '', sports: [], price: 10, subs: 0 };
       s.session = username; save();
     },
