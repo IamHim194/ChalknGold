@@ -374,6 +374,7 @@
       '<button class="btn btn-gold btn-lg" id="su-go" disabled>' + (bettor ? 'Create bettor account' : 'Create account') + '</button>' +
       '<div class="or">OR</div><div class="seg"><button type="button" data-act="social" data-v="Apple">Apple</button><button type="button" data-act="social" data-v="Google">Google</button></div>' +
       '<p style="text-align:center;margin:0;font-size:14px" class="muted">Have an account? <a href="#/login' + (params.next ? '?next=' + encodeURIComponent(params.next) : '') + '">Log in</a></p>' +
+      '<p style="text-align:center;margin:0;font-size:14px" class="muted">Just browsing? <a href="#/discover">See the bettors first</a></p>' +
       '<p class="fine">21+ only. By signing up you agree to the Terms and Community Rules. For entertainment, not betting advice.</p></form>';
     return authLayout(form);
   }
@@ -562,6 +563,7 @@
     const { parts, params } = parse();
     const [a, b, c] = parts;
     let html, title = 'Chalk & Gold';
+    if (!a && !me()) { go('#/signup'); return; }
     if (!a) { const u = me(); const hasFollow = u && (u.role === 'bettor' || Object.keys(S.mySubs()).some((h) => S.isSubscribed(h))); html = viewFeed(hasFollow ? 'following' : 'discover'); }
     else if (a === 'following') html = viewFeed('following');
     else if (a === 'top') { html = viewFeed('top'); title = 'Top records \u00b7 Chalk & Gold'; }
@@ -604,7 +606,7 @@
 
   const actions = {
     'toggle-menu': (el) => { const open = el.getAttribute('aria-expanded') === 'true'; closeMenus(); if (!open) openMenu(el, el.dataset.menu); },
-    logout: () => { S.logOut(); U.toast('Logged out'); go('#/'); },
+    logout: () => { S.logOut(); U.toast('Logged out'); go('#/login'); },
     reset: () => { U.modal('<h2>Reset the demo?</h2><p>This clears every account, subscription, slip and message you made in this browser and brings back the sample data.</p><div class="modal-actions"><button class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-gold" data-act="reset-yes">Reset</button></div>'); },
     'reset-yes': async () => { await S.reset(); Object.assign(ui, { post: null, verify: null, price: null, edit: null, signup: { role: 'fan' } }); U.toast('Demo data reset'); go('#/'); },
     'close-modal': () => U.closeModal(),
