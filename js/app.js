@@ -1,0 +1,755 @@
+// Chalk & Gold demo — router and screens.
+(function () {
+  const S = window.CNG_STORE, U = window.CNG_UI, M = window.CNG_MOD;
+  const { esc, I } = U;
+  const app = document.getElementById('app');
+  const ui = { feedTab: 'following', sport: 'all', lbSport: 'all', lbPeriod: 'month', post: null, verify: null, price: null, signup: { role: 'fan' }, profileTab: 'slips' };
+  const SITE = 'chalkngold.com';
+
+  // ================= helpers =================
+  const me = () => S.user();
+  const isOwner = (handle) => { const u = me(); return !!(u && u.username.toLowerCase() === String(handle).toLowerCase()); };
+  const isAdmin = () => { const u = me(); return !!(u && u.role === 'admin'); };
+  const canSee = (slip) => slip.visibility === 'free' || slip.result !== 'pending' || isOwner(slip.bettor) || S.isSubscribed(slip.bettor) || isAdmin();
+  const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
+
+  function recordOf(b) {
+    const r = { w: b.record.w, l: b.record.l, p: b.record.p };
+    S.state.slips.filter((x) => x.bettor === b.handle).forEach((x) => { const sl = S.slip(x.id); if (!sl) return; if (sl.result === 'won') r.w++; else if (sl.result === 'lost') r.l++; else if (sl.result === 'push') r.p++; });
+    r.rate = r.w + r.l ? Math.round((r.w / (r.w + r.l)) * 100) : 0;
+    return r;
+  }
+  const last5 = (handle) => S.allSlips().filter((x) => x.bettor === handle && x.result !== 'pending').slice(0, 5).map((x) => x.result);
+  const resultBadge = (r) => r === 'pending' ? '' : '<span class="badge ' + r + '">' + r.toUpperCase() + '</span>';
+  const nameLink = (b) => '<a href="#/u/' + esc(b.handle) + '" style="color:var(--ink)">' + esc(b.handle) + '</a>' + (b.verified ? I.verified(16) : '');
+  const sportTag = (id) => '<span class="sport-tag chalk">' + U.sportIcon(id, 12) + esc(U.sport(id).label) + '</span>';
+  const kindLabel = (s) => s.legs.length > 1 ? s.legs.length + '-leg parlay' : 'Straight bet';
+
+  // ================= shell =================
+  function header(active) {
+    const u = me();
+    const nav = [['home', '#/', 'Home'], ['discover', '#/discover', 'Discover'], ['leaders', '#/leaderboard', 'Leaderboard'], ['subs', '#/subscriptions', 'Subscriptions']];
+    const navHtml = nav.map(([k, h, t]) => '<a href="' + h + '"' + (k === active ? ' aria-current="page"' : ' class="chalk"') + '>' + t + '</a>').join('');
+    const notes = notifications();
+    const unseen = notes.filter((n) => n.at > (S.state.seenAt || 0)).length;
+    const right = u
+      ? '<div class="menu-wrap"><button class="icon-btn" aria-label="Notifications" aria-expanded="false" data-act="toggle-menu" data-menu="bell">' + I.bell(20) + (unseen ? '<span class="dot"></span>' : '') + '</button></div>' +
+        '<div class="menu-wrap"><button class="me-btn" aria-label="Your account" aria-expanded="false" data-act="toggle-menu" data-menu="me">' + meFace(u) + '</button></div>'
+      : '<div class="auth-links"><a class="btn btn-quiet btn-sm" href="#/login">Log in</a><a class="btn btn-gold btn-sm" href="#/signup">Sign up</a></div>';
+    return '<div class="demo-ribbon"><b>Demo site.</b> No real money moves and no cards are charged. <button class="link-btn" style="padding:0 4px;min-height:0;font-size:12px;color:var(--gold)" data-act="reset">Reset demo data</button></div>' +
+      '<header class="site-header"><div class="header-in">' +
+      '<a class="brand" href="#/" aria-label="Chalk N Gold home">' + U.logo() + '</a>' +
+      '<div class="search"><label>' + I.search(18) + '<span class="sr">Search bettors</span><input id="q" type="search" placeholder="Search bettors" autocomplete="off" data-input="search"></label><div id="q-results"></div></div>' +
+      '<nav class="main-nav" aria-label="Main">' + navHtml + '</nav>' + right +
+      '</div></header>';
+  }
+  function meFace(u) {
+    const b = S.bettor(u.username);
+    if (b && b.photo) return '<img src="' + esc(b.photo) + '" alt="" style="width:100%;height:100%;object-fit:cover">';
+    return esc(u.username.slice(0, 2).toUpperCase());
+  }
+  function tabbar(active) {
+    const u = me();
+    const items = [['home', '#/', I.home(22), 'Home'], ['discover', '#/discover', I.compass(22), 'Discover'], ['subs', '#/subscriptions', I.star(22), 'Subscriptions'],
+      ['me', u ? (u.role === 'bettor' ? '#/u/' + u.username : u.role === 'admin' ? '#/admin' : '#/subscriptions') : '#/login', I.user(22), u ? 'Profile' : 'Log in']];
+    return '<nav class="tabbar" aria-label="Main">' + items.map(([k, h, ic, t]) => '<a href="' + h + '"' + (k === active ? ' aria-current="page"' : '') + '>' + ic + t + '</a>').join('') + '</nav>';
+  }
+  function footer() {
+    return '<footer class="foot"><span>For entertainment only, not betting advice. Must be 21+. If you or someone you know has a gambling problem, call 1-800-GAMBLER.</span><span>© 2026 Chalk &amp; Gold</span></footer>';
+  }
+  function shell(active, body) { return header(active) + body + footer() + tabbar(active); }
+
+  function notifications() {
+    const u = me(); if (!u) return [];
+    const subs = S.mySubs(); const out = [];
+    S.allSlips().forEach((sl) => { if (subs[sl.bettor] && subs[sl.bettor].status === 'active' && Date.now() - sl.postedAt < 24 * 3600e3) out.push({ at: sl.postedAt, html: '<b>' + esc(sl.bettor) + '</b> posted a ' + esc(U.sport(sl.sport).label) + ' ' + esc(kindLabel(sl).toLowerCase()), href: '#/u/' + sl.bettor }); });
+    Object.keys(S.state.priceNotices).forEach((h) => { const n = S.state.priceNotices[h]; if (subs[h] && subs[h].status === 'active') out.push({ at: n.at, html: '<b>' + esc(h) + '</b> is changing their price to ' + U.money(n.to) + '/month', href: '#/subscriptions' }); });
+    if (u.role === 'bettor' && u.verify === 'verified' && S.state.verifiedAt) out.push({ at: S.state.verifiedAt, html: 'Your ID is verified. You can now charge subscribers.', href: '#/post' });
+    return out.sort((a, b) => b.at - a.at).slice(0, 8);
+  }
+
+  function openMenu(btn, kind) {
+    closeMenus();
+    const u = me(); if (!u) return;
+    btn.setAttribute('aria-expanded', 'true');
+    let html = '';
+    if (kind === 'me') {
+      const b = u.role === 'bettor';
+      html = '<div class="menu-head"><div style="font-weight:700">@' + esc(u.username) + '</div><div class="muted" style="font-size:12px">' + (b ? 'Bettor' + (u.verify === 'verified' ? ' · verified' : u.verify === 'pending' ? ' · ID in review' : ' · ID not verified') : u.role === 'admin' ? 'Admin' : 'Fan') + '</div></div>' +
+        (b ? '<a href="#/u/' + esc(u.username) + '">' + I.user(18) + 'My page</a><a href="#/post">' + I.plus(18) + 'Post a slip</a><a href="#/u/' + esc(u.username) + '/chat">' + I.chat(18) + 'My chat room</a><a href="#/settings/profile">Edit profile</a><a href="#/settings/price">Monthly price</a>' + (u.verify !== 'verified' ? '<a href="#/verify">' + I.shield(18) + 'Verify ID</a>' : '') + '<a href="#/invite">Invite bettors</a>' : '') +
+        (u.role === 'admin' ? '<a href="#/admin">' + I.shield(18) + 'Admin panel</a>' : '') +
+        '<a href="#/subscriptions">' + I.star(18) + 'Subscriptions</a><button data-act="logout">Log out</button>';
+    } else {
+      const notes = notifications();
+      S.state.seenAt = Date.now(); S.save(); const d = btn.querySelector('.dot'); if (d) d.remove();
+      html = '<div class="menu-head" style="font-weight:700">Notifications</div>' + (notes.length ? notes.map((n) => '<a class="notice" href="' + n.href + '"><span>' + n.html + '</span><span class="muted" style="font-size:12px">' + U.rel(n.at) + '</span></a>').join('') : '<div class="muted" style="padding:12px;font-size:14px">Nothing new. Subscribe to a bettor to get alerts when they post.</div>');
+    }
+    const m = document.createElement('div'); m.className = 'menu'; m.innerHTML = html; btn.parentNode.appendChild(m);
+  }
+  function closeMenus() { document.querySelectorAll('.menu').forEach((m) => m.remove()); document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
+
+  // ================= slip cards =================
+  function slipCard(sl) {
+    const b = S.bettor(sl.bettor); if (!b) return '';
+    const owner = isOwner(sl.bettor);
+    const wasLocked = sl.visibility === 'subs' && sl.result !== 'pending';
+    const meta = U.rel(sl.postedAt) + ' · ' + (sl.visibility === 'free' ? 'Free slip' : wasLocked ? 'Final · Unlocked for everyone' : 'Subscribers');
+    const dec = U.slipDec(sl);
+    const legs = sl.legs.map((l) => {
+      const mark = l.result === 'won' ? '<span class="chalk ok" aria-label="hit">✓</span>' : l.result === 'lost' ? '<span class="chalk x" aria-label="missed">✗</span>' : l.result === 'push' ? '<span class="muted" style="font-size:12px">PUSH</span>' : '<span class="chalk o">' + esc(U.fmtOdds(l.odds)) + '</span>';
+      return '<div class="leg"><span class="chalk">' + esc(l.pick) + '</span>' + mark + '</div>';
+    }).join('');
+    const foot = sl.result === 'won' ? '<span style="font-weight:700;color:var(--won)">Paid ' + U.money(sl.stake * dec) + '</span>'
+      : sl.result === 'lost' ? '<span style="font-weight:700;color:var(--lost)">Lost ' + U.money(sl.stake) + '</span>'
+      : sl.result === 'push' ? '<span class="muted" style="font-weight:700">Refunded ' + U.money(sl.stake) + '</span>'
+      : '<span style="font-weight:700">To win ' + U.money(sl.stake * (dec - 1)) + '</span>';
+    const tailKey = 'tail:' + sl.id, tailed = S.reacted(tailKey);
+    const actions = [];
+    if (sl.result === 'pending' && !owner) actions.push('<button class="react" aria-pressed="' + tailed + '" data-act="tail" data-id="' + esc(sl.id) + '">Tailing ' + (sl.tailing + (tailed ? 1 : 0)) + '</button>');
+    if (owner && sl.result === 'pending') actions.push('<span class="muted" style="font-size:13px">Mark result:</span><button class="btn btn-sm btn-line" data-act="grade" data-r="won" data-id="' + esc(sl.id) + '">Won</button><button class="btn btn-sm btn-quiet" data-act="grade" data-r="lost" data-id="' + esc(sl.id) + '">Lost</button><button class="btn btn-sm btn-quiet" data-act="grade" data-r="push" data-id="' + esc(sl.id) + '">Push</button>');
+    if (sl.result === 'won') actions.push('<a class="link-btn" href="#/share/' + esc(sl.id) + '">' + (owner ? 'Share your win' : 'Share') + '</a>');
+    if (!owner) actions.push('<button class="link-btn" data-act="report" data-kind="slip" data-target="' + esc(sl.id) + '" data-handle="' + esc(sl.bettor) + '">Report</button>');
+    return '<article class="card">' +
+      '<div class="card-head"><a href="#/u/' + esc(b.handle) + '" aria-label="' + esc(b.handle) + '’s profile">' + U.avatar(b, 40) + '</a>' +
+      '<div class="who"><div class="name">' + nameLink(b) + sportTag(sl.sport) + '</div><div class="meta">' + esc(meta) + '</div></div>' + (sl.result === 'pending' ? '<span class="badge pending">' + esc(U.startText(sl)) + '</span>' : resultBadge(sl.result)) + '</div>' +
+      '<div class="slip"><div class="slip-top"><span class="slip-type caps">' + U.sportIcon(sl.sport, 14) + esc(U.sport(sl.sport).label + ' · ' + kindLabel(sl)) + '</span><span class="odds">' + esc(U.slipOdds(sl)) + '</span></div>' +
+      legs + '<div class="rule gold"></div><div class="slip-foot"><span class="muted">Stake ' + U.money(sl.stake) + '</span>' + foot + '</div></div>' +
+      (sl.photo ? '<img class="slip-photo" src="' + esc(sl.photo) + '" alt="Photo of the slip">' : '') +
+      (sl.note ? '<p class="note">' + esc(sl.note) + '</p>' : '') +
+      (actions.length ? '<div class="card-actions">' + actions.join('') + '</div>' : '') +
+      '</article>';
+  }
+
+  function lockedCard(group) {
+    const sl = group[0], b = S.bettor(sl.bettor), n = group.length;
+    const l5 = last5(b.handle);
+    const cta = me() && me().role === 'bettor' && isOwner(b.handle) ? '' : '<a class="btn btn-gold btn-block glow" href="#/u/' + esc(b.handle) + '/subscribe">Subscribe · ' + U.money(b.price) + '/mo' + (n > 1 ? ' to see all ' + n : ' to see the picks') + '</a>';
+    const inner = '<article class="card">' +
+      '<div class="card-head"><a href="#/u/' + esc(b.handle) + '" aria-label="' + esc(b.handle) + '’s profile">' + U.avatar(b, 40) + '</a>' +
+      '<div class="who"><div class="name">' + nameLink(b) + sportTag(sl.sport) + '</div><div class="meta" style="color:var(--gold);font-weight:600">' + (n > 1 ? n + ' upcoming slips' : 'Upcoming slip · ' + U.rel(sl.postedAt)) + '</div></div>' +
+      (l5.length ? '<div style="text-align:right"><div class="last5" aria-label="Last ' + l5.length + ': ' + l5.join(', ') + '">' + l5.map((r) => '<span class="' + r[0] + '">' + r[0].toUpperCase() + '</span>').join('') + '</div><div class="muted" style="font-size:11px;margin-top:3px">Last ' + l5.length + '</div></div>' : '') + '</div>' +
+      '<div class="slip"><div class="slip-top"><span class="slip-type">' + U.sportIcon(sl.sport, 14) + esc(U.sport(sl.sport).label + ' · ' + kindLabel(sl)) + '</span><span class="odds">' + esc(U.slipOdds(sl)) + '</span></div>' +
+      '<div class="slip-facts"><span>' + esc(U.startText(sl)) + '</span><span>' + U.money(sl.stake) + ' stake</span><span>' + sl.tailing + ' tailing</span></div>' +
+      '<div class="hidden-legs" aria-label="Picks hidden until you subscribe">' + sl.legs.slice(0, 3).map((l, i) => '<div>' + I.lock(12) + '<span style="width:' + [62, 48, 70][i] + '%"></span></div>').join('') + '</div></div>' +
+      cta + '</article>';
+    return n > 1 ? '<div class="stack"><div class="layer l1" aria-hidden="true"></div><div class="layer l2" aria-hidden="true"></div>' + inner + '</div>' : inner;
+  }
+
+  // Groups each bettor's locked upcoming slips into one card so the feed isn't a wall of locks.
+  function feedItems(slips) {
+    const out = [], groups = {};
+    slips.forEach((sl) => {
+      if (canSee(sl)) { out.push({ slip: sl }); return; }
+      if (groups[sl.bettor]) { groups[sl.bettor].push(sl); return; }
+      groups[sl.bettor] = [sl]; out.push({ group: groups[sl.bettor] });
+    });
+    return out.map((it) => it.slip ? slipCard(it.slip) : lockedCard(it.group)).join('');
+  }
+
+  // ================= views =================
+  function sportChips(sel, act) {
+    return '<nav aria-label="Sports" class="pills"><button type="button" class="chip' + (sel === 'all' ? '' : ' chalk') + '" aria-pressed="' + (sel === 'all') + '" data-act="' + act + '" data-v="all">' + I.grid(16) + 'All sports</button>' +
+      U.SPORTS.map((s) => '<button type="button" class="chip' + (sel === s.id ? '' : ' chalk') + '" aria-pressed="' + (sel === s.id) + '" data-act="' + act + '" data-v="' + s.id + '">' + U.sportIcon(s.id, 16) + esc(s.label) + '</button>').join('') + '</nav>';
+  }
+
+  function topBettorsPanel() {
+    const list = S.bettors().slice().sort((a, b) => b.month.units - a.month.units).slice(0, 4);
+    return '<aside class="panel" style="display:flex;flex-direction:column;gap:12px"><h2 class="chalk" style="margin:0 0 4px;font-size:18px">Top bettors this month</h2>' +
+      list.map((b) => { const r = recordOf(b); return '<div class="list-row">' + U.avatar(b, 40) + '<div class="grow"><div style="font-weight:600;font-size:14px">' + esc(b.handle) + (b.verified ? I.verified(14) : '') + '</div><div class="muted" style="font-size:12px">' + r.rate + '% · ' + r.w + '–' + r.l + '</div></div><a href="#/u/' + esc(b.handle) + '" style="font-size:13px;font-weight:700;padding:12px 4px">View</a></div>'; }).join('') +
+      '<a class="btn btn-line btn-sm" href="#/leaderboard">Full leaderboard</a></aside>';
+  }
+  function bettorPitch() {
+    const u = me();
+    if (u && u.role !== 'fan') return '';
+    return '<aside class="panel" style="display:flex;flex-direction:column;gap:10px"><h2 class="display" style="margin:0;font-size:18px">Post your slips, get paid</h2><p class="muted" style="margin:0;font-size:14px;line-height:1.5">Set your own monthly price. You keep 80% of every subscription and your record is public.</p><a class="btn btn-gold btn-sm" href="#/signup?role=bettor">Apply as a bettor</a></aside>';
+  }
+
+  function viewFeed(tab) {
+    if (tab) ui.feedTab = tab;
+    const t = ui.feedTab;
+    const u = me(); const subs = S.mySubs();
+    const following = Object.keys(subs).filter((h) => S.isSubscribed(h));
+    let slips = S.allSlips();
+    if (ui.sport !== 'all') slips = slips.filter((s) => s.sport === ui.sport);
+    let body = '';
+    if (t === 'top') {
+      const bs = S.bettors().filter((b) => ui.sport === 'all' || b.sports.indexOf(ui.sport) >= 0).map((b) => Object.assign(b, { r: recordOf(b) })).sort((a, b) => b.r.rate - a.r.rate);
+      body = '<div class="grid-cards">' + bs.map(bettorCard).join('') + '</div>' + (bs.length ? '' : '<div class="empty">No bettors cover this sport yet.</div>');
+    } else {
+      if (t === 'following') {
+        const mine = u && u.role === 'bettor' ? [u.username] : [];
+        slips = slips.filter((s) => following.indexOf(s.bettor) >= 0 || mine.indexOf(s.bettor) >= 0);
+      }
+      body = feedItems(slips);
+      if (!slips.length) {
+        body = t === 'following'
+          ? '<div class="panel empty">' + (u ? '<p style="margin:0">Slips from bettors you subscribe to show up here.</p>' : '<p style="margin:0">Log in to see slips from the bettors you follow.</p>') + '<button class="btn btn-gold" data-act="feed-tab" data-v="discover">Discover bettors</button></div>'
+          : '<div class="panel empty">No slips for this sport right now.</div>';
+      }
+    }
+    const tabs = [['following', 'Following'], ['discover', 'Discover'], ['top', 'Top records']].map(([k, l]) => '<button type="button" class="pill' + (k === t ? '' : ' chalk') + '" aria-pressed="' + (k === t) + '" data-act="feed-tab" data-v="' + k + '">' + l + '</button>').join('');
+    return shell(t === 'discover' && location.hash.indexOf('discover') >= 0 ? 'discover' : 'home', '<div class="page"><div class="cols"><main class="col-main r"><h1 class="sr">Home feed</h1><div class="pills">' + tabs + '</div>' + sportChips(ui.sport, 'sport') + body + '</main><div class="col-side">' + topBettorsPanel() + bettorPitch() + '</div></div></div>');
+  }
+
+  function bettorCard(b) {
+    const r = b.r || recordOf(b);
+    return '<article class="card"><div class="card-head">' + U.avatar(b, 52) + '<div class="who"><div style="font-weight:700;font-size:18px">' + nameLink(b) + '</div><div class="muted" style="font-size:13px">' + b.sports.map((s) => esc(U.sport(s).label)).join(' · ') + '</div></div><div style="text-align:right"><div class="display gold" style="font-weight:700;font-size:20px">' + U.money(b.price) + '</div><div class="muted" style="font-size:12px">/month</div></div></div>' +
+      '<p class="note" style="font-size:14px">' + esc(b.bio || 'New bettor.') + '</p>' +
+      '<div class="stats"><div><div class="stat-n">' + r.w + '–' + r.l + '</div><div class="stat-l">Record</div></div><div><div class="stat-n">' + r.rate + '%</div><div class="stat-l">Win rate</div></div><div><div class="stat-n">' + U.short(b.subs) + '</div><div class="stat-l">Subscribers</div></div></div>' +
+      '<a class="btn btn-line" href="#/u/' + esc(b.handle) + '">View slips</a></article>';
+  }
+
+  function viewLeaderboard() {
+    const per = ui.lbPeriod;
+    const rows = S.bettors().filter((b) => ui.lbSport === 'all' || b.sports.indexOf(ui.lbSport) >= 0).map((b) => {
+      const src = per === 'month' ? b.month : per === 'd90' ? b.d90 : Object.assign({}, recordOf(b), { units: b.all.units });
+      const rate = src.w + src.l ? Math.round(src.w / (src.w + src.l) * 100) : 0;
+      return { b, w: src.w, l: src.l, units: src.units, rate };
+    }).filter((x) => x.w + x.l > 0).sort((a, b) => b.rate - a.rate || b.units - a.units);
+    const perBtns = [['month', 'This month'], ['d90', '90 days'], ['all', 'All time']].map(([k, l]) => '<button type="button" class="pill' + (k === per ? '' : ' chalk') + '" aria-pressed="' + (k === per) + '" data-act="lb-period" data-v="' + k + '">' + l + '</button>').join('');
+    const label = (ui.lbSport === 'all' ? 'ALL' : U.sport(ui.lbSport).label.toUpperCase()) + ' · ' + (per === 'month' ? new Date().toLocaleDateString('en-US', { month: 'long' }).toUpperCase() : per === 'd90' ? 'LAST 90 DAYS' : 'ALL TIME');
+    return shell('leaders', '<div class="page narrow r"><div class="page-head"><div><h1 class="title">Leaderboard</h1><div class="subtitle">Ranked by win rate, then profit in units. Records are marked by bettors; automatic grading comes later.</div></div></div>' +
+      '<div style="display:flex;flex-direction:column;gap:14px;margin-bottom:20px">' + sportChips(ui.lbSport, 'lb-sport') + '<div class="pills">' + perBtns + '</div></div>' +
+      '<div style="display:flex;justify-content:space-between;color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.8px;margin:0 4px 10px"><span>TOP ' + esc(label) + '</span><span>WIN % · PROFIT</span></div>' +
+      '<div style="display:flex;flex-direction:column;gap:10px">' + (rows.length ? rows.map((x, i) => '<a class="lb-row' + (i === 0 ? ' top1' : '') + '" href="#/u/' + esc(x.b.handle) + '"><span class="lb-rank">' + (i + 1) + '</span>' + U.avatar(x.b, 44) + '<div style="flex:1;min-width:0"><div style="font-weight:700">' + esc(x.b.handle) + (x.b.verified ? I.verified(14) : '') + '</div><div class="muted" style="font-size:13px">' + x.w + '–' + x.l + (per === 'month' ? ' this month' : per === 'd90' ? ' in 90 days' : ' all time') + '</div></div><div style="text-align:right"><div class="display gold" style="font-weight:700;font-size:20px">' + x.rate + '%</div><div style="font-size:13px;color:' + (x.units >= 0 ? 'var(--won)' : 'var(--lost)') + '">' + (x.units >= 0 ? '+' : '') + x.units.toFixed(1) + 'u</div></div></a>').join('') : '<div class="panel empty">No graded slips for this sport yet.</div>') + '</div></div>');
+  }
+
+  function viewProfile(handle, tab) {
+    const b = S.bettor(handle);
+    if (!b) return shell('', '<div class="page slim"><div class="panel empty"><h1 class="title">Bettor not found</h1><a class="btn btn-gold" href="#/discover">Discover bettors</a></div></div>');
+    tab = tab || 'slips';
+    const owner = isOwner(b.handle), subbed = S.isSubscribed(b.handle);
+    const r = recordOf(b);
+    const u = me();
+    const myAcct = owner ? u : null;
+    let cta;
+    if (owner) {
+      cta = '<a class="btn btn-gold btn-lg btn-block" href="#/post">Post a slip</a><div style="display:flex;gap:8px;width:100%"><a class="btn btn-line btn-sm" style="flex:1" href="#/settings/profile">Edit profile</a><a class="btn btn-line btn-sm" style="flex:1" href="#/settings/price">' + U.money(b.price) + '/mo · Change</a></div>' +
+        (myAcct.verify !== 'verified' ? '<div class="banner warn" style="text-align:left;margin-top:6px">' + I.shield(18) + '<div>' + (myAcct.verify === 'pending' ? 'Your ID is being checked. Free slips only until then.' : 'Verify your ID to charge subscribers. You can post free slips now. <a href="#/verify">Verify ID</a>') + '</div></div>' : '');
+    } else if (!b.verified) {
+      cta = '<div class="banner" style="text-align:left">' + I.shield(18) + '<div>This bettor is still verifying their ID. Their free slips are open to everyone.</div></div>';
+    } else if (subbed) {
+      const rec = S.mySubs()[b.handle];
+      cta = '<a class="btn btn-line btn-lg btn-block" href="#/u/' + esc(b.handle) + '/chat">Open chat room</a><div class="muted" style="font-size:12px">' + (rec.status === 'active' ? 'Subscribed · renews ' + U.day(rec.renews) : 'Canceled · access until ' + U.day(rec.renews)) + ' · <a href="#/subscriptions">Manage</a></div>';
+    } else {
+      cta = '<a class="btn btn-gold btn-lg btn-block glow" href="#/u/' + esc(b.handle) + '/subscribe">Subscribe · ' + U.money(b.price) + '/month</a><div class="muted" style="font-size:12px">Cancel anytime</div>';
+    }
+    const aside = '<aside class="panel profile-card">' +
+      '<div style="position:relative">' + U.avatar(b, 96) + (owner ? '<a href="#/settings/profile" aria-label="Edit profile" style="position:absolute;right:-4px;bottom:-4px;width:36px;height:36px;border-radius:18px;border:3px solid var(--panel);background:var(--gold);color:#000;display:flex;align-items:center;justify-content:center">' + I.plus(16) + '</a>' : '') + '</div>' +
+      '<h1>' + esc(b.handle) + (b.verified ? I.verified(22) : '') + '</h1>' +
+      '<div class="pills" style="justify-content:center">' + (b.sports.length ? b.sports.map((s) => '<span style="display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;border:1px solid var(--gold);font-size:13px;font-weight:600">' + U.sportIcon(s, 14) + esc(U.sport(s).label) + '</span>').join('') : '<span class="muted" style="font-size:13px">No sports picked yet</span>') + '</div>' +
+      '<p class="bio">' + esc(b.bio || (owner ? 'Add a short bio so fans know what you bet on.' : '')) + '</p>' +
+      '<div class="stats" style="margin-top:12px"><div><div class="stat-n">' + r.w + '–' + r.l + '</div><div class="stat-l">Record</div></div><div><div class="stat-n">' + r.rate + '%</div><div class="stat-l">Win rate</div></div><div><div class="stat-n">' + U.short(b.subs) + '</div><div class="stat-l">Subscribers</div></div></div>' +
+      '<div style="margin-top:12px;width:100%;display:flex;flex-direction:column;gap:8px;align-items:center">' + cta + '</div>' +
+      (!owner ? '<button class="link-btn" data-act="report" data-kind="profile" data-target="' + esc(b.handle) + '" data-handle="' + esc(b.handle) + '">Report profile</button>' : '') +
+      '</aside>';
+    const tabs = [['slips', 'Slips'], ['results', 'Results'], ['about', 'About']].map(([k, l]) => '<a href="#/u/' + esc(b.handle) + (k === 'slips' ? '' : '/' + k) + '"' + (k === tab ? ' aria-current="page"' : '') + '>' + l + '</a>').join('') +
+      '<a href="#/u/' + esc(b.handle) + '/chat">Chat<span class="live-dot" aria-label="Live now"></span></a>';
+    const mine = S.allSlips().filter((s) => s.bettor === b.handle);
+    let content = '';
+    if (tab === 'slips') {
+      const upcoming = mine.filter((s) => s.result === 'pending');
+      const done = mine.filter((s) => s.result !== 'pending');
+      content = (upcoming.length ? '<h2 class="lab" style="margin:8px 0 0">Upcoming</h2>' + upcoming.map((s) => canSee(s) ? slipCard(s) : lockedRow(s, b)).join('') : '') +
+        '<h2 class="lab" style="margin:8px 0 0">Recent</h2>' + (done.length ? done.slice(0, 6).map(slipCard).join('') : '<div class="panel empty">No graded slips yet.</div>');
+    } else if (tab === 'results') {
+      const done = mine.filter((s) => s.result !== 'pending');
+      content = '<div class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Date</th><th>Bet</th><th>Odds</th><th>Stake</th><th>Result</th></tr></thead><tbody>' +
+        (done.length ? done.map((s) => '<tr><td>' + U.day(s.startsAt) + '</td><td>' + esc(U.sport(s.sport).label) + ' · ' + esc(s.legs.map((l) => l.pick).join(', ')) + '</td><td>' + esc(U.slipOdds(s)) + '</td><td>' + U.money(s.stake) + '</td><td>' + resultBadge(s.result) + '</td></tr>').join('') : '<tr><td colspan="5" class="muted">No graded slips yet.</td></tr>') +
+        '</tbody></table></div><p class="muted" style="font-size:13px;margin:12px 0 0">Full record: ' + r.w + ' won, ' + r.l + ' lost, ' + r.p + ' push. Slips subscribers paid for unlock here for everyone once the game is over, win or lose.</p></div>';
+    } else {
+      content = '<div class="panel" style="display:flex;flex-direction:column;gap:12px">' +
+        '<div class="kv"><span class="k">On Chalk &amp; Gold since</span><span>' + U.dayYear(new Date(b.joined + 'T12:00:00').getTime()) + '</span></div>' +
+        '<div class="kv"><span class="k">Sports</span><span>' + (b.sports.map((s) => esc(U.sport(s).label)).join(', ') || '—') + '</span></div>' +
+        '<div class="kv"><span class="k">Monthly price</span><span>' + U.money(b.price) + '</span></div>' +
+        '<div class="kv"><span class="k">ID verified</span><span>' + (b.verified ? 'Yes' : 'Not yet') + '</span></div>' +
+        '<div class="kv"><span class="k">Profit this month</span><span>' + (b.month.units >= 0 ? '+' : '') + b.month.units.toFixed(1) + ' units</span></div>' +
+        '<div class="rule"></div><p class="muted" style="margin:0;font-size:13px;line-height:1.5">Bettors mark each slip Won, Lost or Push, and every result counts toward the public record. Paid slips unlock for everyone after the game.</p></div>';
+    }
+    return shell('', '<div class="page"><div class="cols">' + aside + '<main class="col-main"><nav class="tabs" aria-label="Profile sections">' + tabs + '</nav>' + content + '</main></div></div>');
+  }
+
+  function lockedRow(s, b) {
+    return '<div class="row-card">' + I.lock(20, '#9AA3AE') + '<div style="flex:1;min-width:0"><div class="t">' + esc(U.sport(s.sport).label + ' ' + kindLabel(s).toLowerCase()) + ' · ' + esc(U.slipOdds(s)) + '</div><div class="s">' + esc(U.rel(s.postedAt)) + ' · ' + esc(U.startText(s)) + ' · Subscribers only</div></div>' + (b.verified ? '<a href="#/u/' + esc(b.handle) + '/subscribe" style="font-size:14px;font-weight:700;padding:12px 4px">Unlock</a>' : '') + '</div>';
+  }
+
+  function needLogin(back) { return '<div class="page slim"><div class="panel empty"><h1 class="title">Log in first</h1><p style="margin:0">You need a free account for this.</p><div style="display:flex;gap:8px"><a class="btn btn-gold" href="#/signup?next=' + encodeURIComponent(back) + '">Sign up free</a><a class="btn btn-line" href="#/login?next=' + encodeURIComponent(back) + '">Log in</a></div></div></div>'; }
+
+  function viewSubscribe(handle) {
+    const b = S.bettor(handle); if (!b) return viewProfile(handle);
+    const u = me();
+    const back = '<a href="#/u/' + esc(b.handle) + '" style="color:var(--muted);font-size:14px;font-weight:600">← Back to ' + esc(b.handle) + '</a>';
+    if (!u) return shell('', needLogin('#/u/' + b.handle + '/subscribe'));
+    if (isOwner(b.handle)) { go('#/u/' + b.handle); return ''; }
+    if (!b.verified) return shell('', '<div class="page slim"><div class="panel empty"><h1 class="title">Not open yet</h1><p style="margin:0">' + esc(b.handle) + ' needs to verify their ID before they can take subscribers.</p>' + back + '</div></div>');
+    const r = recordOf(b);
+    if (S.isSubscribed(b.handle) && S.mySubs()[b.handle].status === 'active') {
+      return shell('', '<div class="page slim r"><div class="panel" style="display:flex;flex-direction:column;gap:14px;align-items:center;text-align:center;padding:36px">' + U.avatar(b, 72) + '<h1 class="title">You’re in.</h1><p class="note">Every ' + esc(b.handle) + ' slip is unlocked for you. You’ll get an alert when a new one drops.</p><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><a class="btn btn-gold" href="#/u/' + esc(b.handle) + '">See the slips</a><a class="btn btn-line" href="#/u/' + esc(b.handle) + '/chat">Join the chat</a></div></div></div>');
+    }
+    const renew = Date.now() + 30 * 24 * 3600e3;
+    const perks = ['Every slip ' + b.handle + ' posts, the moment it’s posted', 'Notes on why each pick was made', 'Alerts when a new slip drops', b.handle + '’s subscriber chat room', 'Cancel anytime'];
+    return shell('', '<div class="page narrow"><div style="margin-bottom:24px">' + back + '</div><div class="cols r">' +
+      '<section style="flex:1 1 380px;display:flex;flex-direction:column;gap:20px"><div class="list-row">' + U.avatar(b, 64) + '<div><h1 class="title" style="font-size:28px">Subscribe to ' + esc(b.handle) + '</h1><div class="subtitle" style="margin-top:4px">' + r.w + '–' + r.l + ' record · ' + r.rate + '% win rate</div></div></div>' +
+      '<h2 style="margin:8px 0 0;font-size:16px">What you get</h2><div style="display:flex;flex-direction:column;gap:14px;font-size:15px;color:var(--ink-2)">' + perks.map((p) => '<div class="list-row" style="gap:10px"><span class="gold">' + I.check(18) + '</span>' + esc(p) + '</div>').join('') + '</div></section>' +
+      '<section class="panel" style="flex:1 1 340px;display:flex;flex-direction:column;gap:12px"><div class="kv"><span class="k">Monthly subscription</span><span>' + U.money(b.price, true) + '</span></div><div class="kv"><span class="k">Renews</span><span>' + U.dayYear(renew) + '</span></div><div class="rule gold"></div><div class="kv total"><span>Due today</span><span>' + U.money(b.price, true) + '</span></div>' +
+      '<button class="btn btn-gold btn-lg" data-act="pay" data-h="' + esc(b.handle) + '">Pay ' + U.money(b.price, true) + ' &amp; subscribe</button>' +
+      '<p class="fine">Demo: no card is charged. In the live site, payment is handled securely by [Payment Provider] and Chalk &amp; Gold never sees your card. For entertainment only, not betting advice. Must be 21+.</p></section></div></div>');
+  }
+
+  function viewSubscriptions() {
+    const u = me();
+    if (!u) return shell('subs', needLogin('#/subscriptions'));
+    const subs = S.mySubs();
+    const handles = Object.keys(subs).filter((h) => S.bettor(h));
+    let total = 0, n = 0;
+    handles.forEach((h) => { if (subs[h].status === 'active') { total += subs[h].price; n++; } });
+    const cards = handles.map((h) => {
+      const b = S.bettor(h), rec = subs[h], r = recordOf(b);
+      const active = rec.status === 'active';
+      const expired = !active && rec.renews <= Date.now();
+      const notice = active && rec.newPrice ? '<div class="banner" style="font-size:13px">' + esc(h) + ' changed their price to ' + U.money(rec.newPrice) + '/month starting ' + U.day(rec.newPriceFrom) + '.' + (S.state.priceNotices[h] && S.state.priceNotices[h].message ? ' “' + esc(S.state.priceNotices[h].message) + '”' : '') + '</div>' : '';
+      return '<article class="card" style="padding:20px;gap:16px"><div class="card-head">' + U.avatar(b, 52) + '<div class="who"><div style="font-weight:700;font-size:18px">' + esc(b.handle) + '</div><div class="muted" style="font-size:13px">' + b.sports.map((s) => esc(U.sport(s).label)).join(' · ') + ' · ' + r.rate + '% win rate</div></div><div style="text-align:right"><div class="display gold" style="font-weight:700;font-size:20px">' + U.money(rec.price) + '</div><div class="muted" style="font-size:12px">/month</div></div></div>' + notice +
+        (active ? '<div style="color:var(--ink-2);font-size:14px">Renews ' + U.day(rec.renews) + '</div><div style="display:flex;gap:8px"><a class="btn btn-line btn-sm" style="flex:1" href="#/u/' + esc(h) + '">View slips</a><button class="btn btn-quiet btn-sm" style="flex:1" data-act="ask-cancel" data-h="' + esc(h) + '">Unsubscribe</button></div>'
+          : '<div style="color:var(--lost);font-size:14px;font-weight:600">' + (expired ? 'Ended ' + U.day(rec.renews) : 'Canceled · access until ' + U.day(rec.renews)) + '</div><button class="btn btn-gold btn-sm" data-act="resub" data-h="' + esc(h) + '">Resubscribe</button>') + '</article>';
+    }).join('');
+    let creator = '';
+    if (u.role === 'bettor') {
+      const b = S.bettor(u.username);
+      const fakeSubs = b.subs || 0;
+      const gross = fakeSubs * b.price;
+      creator = '<section class="panel" style="display:flex;flex-direction:column;gap:14px;margin-bottom:28px"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center"><h2 class="display" style="margin:0;font-size:22px">Your subscribers</h2><div style="display:flex;gap:8px"><a class="btn btn-line btn-sm" href="#/settings/price">Change price</a><a class="btn btn-line btn-sm" href="#/invite">Invite bettors</a></div></div>' +
+        '<div class="stats"><div><div class="stat-n">' + fakeSubs.toLocaleString() + '</div><div class="stat-l">Subscribers</div></div><div><div class="stat-n">' + U.money(b.price) + '</div><div class="stat-l">Price / month</div></div><div><div class="stat-n">' + U.money(gross * 0.8) + '</div><div class="stat-l">You keep / month</div></div></div>' +
+        '<p class="muted" style="margin:0;font-size:13px">You keep 80% of each subscription. Payouts go to your bank automatically once real payments are on' + (u.verify !== 'verified' ? '; <a href="#/verify">verify your ID</a> first' : '') + '.</p></section>';
+    }
+    return shell('subs', '<div class="page narrow r">' + creator + '<div class="page-head"><div><h1 class="title">Subscriptions</h1><div class="subtitle">' + n + ' active · ' + U.money(total) + '/month</div></div><a class="btn btn-line btn-sm" href="#/discover">Find more bettors</a></div>' +
+      (handles.length ? '<div class="grid-cards">' + cards + '</div>' : '<div class="panel empty"><p style="margin:0">You’re not subscribed to anyone yet.</p><a class="btn btn-gold" href="#/discover">Discover bettors</a></div>') + '</div>');
+  }
+
+  // ---------- chat ----------
+  function viewChat(handle) {
+    const b = S.bettor(handle); if (!b) return viewProfile(handle);
+    const u = me(); const owner = isOwner(b.handle); const member = owner || S.isSubscribed(b.handle) || isAdmin();
+    const rooms = [];
+    if (u && u.role === 'bettor') rooms.push(S.bettor(u.username));
+    Object.keys(S.mySubs()).filter((h) => S.isSubscribed(h)).forEach((h) => { const x = S.bettor(h); if (x && rooms.indexOf(x) < 0) rooms.push(x); });
+    if (!rooms.some((x) => x.handle === b.handle)) rooms.push(b);
+    const roomList = '<aside class="rooms"><div class="lab" style="padding:4px 8px">Rooms</div>' + rooms.map((x) => '<a href="#/u/' + esc(x.handle) + '/chat"' + (x.handle === b.handle ? ' aria-current="page"' : '') + '>' + U.avatar(x, 36) + '<span style="flex:1;font-weight:600;font-size:14px">' + (isOwner(x.handle) ? 'Your room' : esc(x.handle)) + '</span></a>').join('') + '</aside>';
+    const pin = S.pin(b.handle);
+    const reactBtn = (k, label, base) => { const key = 'pin:' + b.handle + ':' + (pin ? pin.at : '') + ':' + k; const on = S.reacted(key); return '<button class="react" aria-pressed="' + on + '" data-act="react" data-key="' + esc(key) + '"' + (member ? '' : ' disabled') + '>' + label + ' ' + (base + (on ? 1 : 0)) + '</button>'; };
+    const pinned = pin ? '<section class="pinned" aria-label="Pinned message"><div class="lab2">' + I.pin(14) + ' Pinned · ' + esc(b.handle) + ' · ' + U.clock(pin.at) + '</div><div style="font-size:16px;line-height:1.5;overflow-wrap:anywhere">' + esc(pin.text) + '</div><div class="reacts">' + reactBtn('fire', 'Fire', pin.reacts.fire) + reactBtn('money', 'Money', pin.reacts.money) + reactBtn('tail', 'Tailing', pin.reacts.tail) + '</div></section>' : '';
+    const msgs = S.messages(b.handle).map((m) => {
+      const host = m.user === b.handle;
+      const who = S.bettor(m.user);
+      return '<div class="msg">' + (who ? U.avatar(who, 34) : U.userAvatar(m.user, 34)) + '<div style="min-width:0"><div class="who' + (host ? ' host' : '') + '">' + esc(m.user) + (host ? ' · Bettor' : '') + '<span style="font-weight:400;color:var(--muted)">' + U.clock(m.at) + '</span>' + (!host && member && !(u && m.user === u.username) ? '<button class="tiny" data-act="report" data-kind="message" data-target="' + esc(m.id) + '" data-handle="' + esc(b.handle) + '" data-user="' + esc(m.user) + '">Report</button>' : '') + '</div><div class="bubble' + (host ? ' host' : '') + '">' + esc(m.text) + '</div></div></div>';
+    }).join('');
+    const composer = member
+      ? '<div class="composer"><form data-form="chat" data-h="' + esc(b.handle) + '"><label class="sr" for="chat-in">Message</label><input id="chat-in" type="text" maxlength="400" autocomplete="off" placeholder="' + (owner ? 'Message your room' : 'Message ' + esc(b.handle) + '’s room') + '"><button class="send" aria-label="Send">' + I.send(20) + '</button></form>' + (owner ? '<label class="check-row" style="min-height:32px;font-size:13px"><input type="checkbox" id="chat-pin">Pin this message at the top for everyone</label>' : '') + '<div id="chat-err" class="hint bad" role="alert"></div></div>'
+      : '';
+    const lock = member ? '' : '<div class="lock-over"><div class="lock-box">' + I.lock(28, '#D4AF37') + '<h2 class="display" style="margin:0;font-size:22px">Join ' + esc(b.handle) + '’s Room</h2><p class="muted" style="margin:0;line-height:1.5">Subscribers chat with ' + esc(b.handle) + ', see pinned plays and react with the crew.</p>' + (b.verified ? '<a class="btn btn-gold btn-block glow" href="#/u/' + esc(b.handle) + '/subscribe">Subscribe · ' + U.money(b.price) + '/month</a>' : '') + '</div></div>';
+    const tonight = S.allSlips().filter((s) => s.bettor === b.handle && s.result === 'pending')[0];
+    const r = recordOf(b);
+    const side = '<aside class="chat-side">' + (tonight ? '<div class="panel" style="padding:16px;display:flex;flex-direction:column;gap:10px"><div class="lab">' + esc(b.handle) + '’s next slip</div><div class="muted" style="font-size:13px">' + esc(U.sport(tonight.sport).label + ' · ' + kindLabel(tonight)) + ' · <span class="gold" style="font-weight:700">' + esc(U.slipOdds(tonight)) + '</span></div>' + (canSee(tonight) ? '<div style="display:flex;flex-direction:column;gap:6px;font-size:14px">' + tonight.legs.map((l) => '<div>' + esc(l.pick) + '</div>').join('') + '</div>' : '<div class="muted" style="font-size:13px">Picks unlock for everyone after the game.</div>') + '</div>' : '') +
+      '<div class="stats" style="background:var(--panel)"><div><div class="stat-n">' + r.w + '–' + r.l + '</div><div class="stat-l">Record</div></div><div><div class="stat-n">' + r.rate + '%</div><div class="stat-l">Win rate</div></div><div><div class="stat-n">' + U.short(b.subs) + '</div><div class="stat-l">Subs</div></div></div></aside>';
+    const online = (window.CNG_SEED.ONLINE[b.handle] || 1);
+    const main = '<main class="chat"><div class="chat-head">' + U.avatar(b, 42) + '<div style="flex:1;min-width:0"><h1 style="margin:0;font-size:17px;font-weight:700">' + (owner ? 'Your Room' : esc(b.handle) + '’s Room') + '</h1><div class="muted" style="font-size:13px">' + U.short(b.subs) + ' subscribers · ' + online + ' online</div></div><span class="badge outline" style="border-color:var(--gold);color:var(--gold)">' + (owner ? 'You own this room' : member ? 'Subscribed' : 'Not subscribed') + '</span></div>' +
+      pinned + '<div class="msgs' + (member ? '' : ' blurred') + '" id="msgs"><div class="spacer"></div>' + msgs + '</div>' + composer + lock + '</main>';
+    return shell('', '<div class="page" style="max-width:1280px"><div class="chat-wrap">' + roomList + main + side + '</div></div>');
+  }
+
+  // ---------- auth ----------
+  function authLayout(formHtml) {
+    return '<div class="auth"><section class="auth-hero r"><a href="#/" aria-label="Chalk N Gold home">' + U.logo() + '</a><div class="est">EST. 2026</div><p>Follow the bettors who actually win. Real slips, real records, every sport.</p></section><div class="auth-form">' + formHtml + '</div></div>';
+  }
+  function viewSignup(params) {
+    if (params.role) ui.signup.role = params.role;
+    const bettor = ui.signup.role === 'bettor';
+    const form = '<form data-form="signup" novalidate class="r"><h1 class="title" style="font-size:28px">Create your account</h1>' +
+      '<div class="seg" role="group" aria-label="Account type"><button type="button" aria-pressed="' + !bettor + '" data-act="role" data-v="fan">I’m a fan</button><button type="button" aria-pressed="' + bettor + '" data-act="role" data-v="bettor">I’m a bettor</button></div>' +
+      '<div class="field"><label class="lab" for="su-u">Username</label><div class="input-prefix" id="su-u-box">@<input class="input" id="su-u" name="username" autocomplete="username" maxlength="20" data-input="su-u" value="' + esc(ui.signup.u || '') + '"></div><div class="hint" id="su-u-msg" aria-live="polite"></div><div class="rules" id="su-rules"></div><button type="button" class="link-btn" style="align-self:flex-start;padding:4px 0;min-height:0;color:var(--gold)" data-act="name-rules">See all username rules</button></div>' +
+      '<div class="field"><label class="lab" for="su-e">Email</label><input class="input" id="su-e" type="email" name="email" autocomplete="email" data-input="su-e" value="' + esc(ui.signup.e || '') + '"></div>' +
+      '<div class="field"><label class="lab" for="su-p">Password</label><input class="input" id="su-p" type="password" name="password" autocomplete="new-password" data-input="su-p"><div class="hint" id="su-p-msg">8+ with a letter and number</div></div>' +
+      '<div class="field"><label class="lab" for="su-d">Birthday</label><input class="input" id="su-d" type="date" name="birthday" data-input="su-d" value="' + esc(ui.signup.d || '') + '"><div class="hint" id="su-d-msg">Must be 21+</div></div>' +
+      (bettor ? '<div class="banner">' + I.shield(18) + '<div>Bettors verify their ID (driver’s license, state ID or passport) before charging subscribers. You can post free slips right away.</div></div>' : '') +
+      '<div class="hint bad" id="su-err" role="alert"></div>' +
+      '<button class="btn btn-gold btn-lg" id="su-go" disabled>' + (bettor ? 'Create bettor account' : 'Create account') + '</button>' +
+      '<div class="or">OR</div><div class="seg"><button type="button" data-act="social" data-v="Apple">Apple</button><button type="button" data-act="social" data-v="Google">Google</button></div>' +
+      '<p style="text-align:center;margin:0;font-size:14px" class="muted">Have an account? <a href="#/login' + (params.next ? '?next=' + encodeURIComponent(params.next) : '') + '">Log in</a></p>' +
+      '<p class="fine">21+ only. By signing up you agree to the Terms and Community Rules. For entertainment, not betting advice.</p></form>';
+    return authLayout(form);
+  }
+  function signupCheck() {
+    const g = (id) => document.getElementById(id);
+    if (!g('su-u')) return;
+    const u = g('su-u').value.trim(), p = g('su-p').value, d = g('su-d').value;
+    ui.signup.u = u; ui.signup.d = d; ui.signup.e = g('su-e').value;
+    const cu = M.checkUsername(u, S.nameTaken), cp = M.checkPassword(p, u), age = M.ageFrom(d);
+    g('su-u-msg').textContent = cu.msg; g('su-u-msg').className = 'hint ' + (u ? (cu.ok ? 'ok' : 'bad') : '');
+    g('su-u-box').classList.toggle('bad', !!u && !cu.ok);
+    g('su-rules').innerHTML = cu.rules.map((r) => '<span style="color:' + (!u ? 'var(--muted)' : r.pass ? 'var(--gold)' : 'var(--lost)') + '">' + (!u ? '•' : r.pass ? '✓' : '✗') + ' ' + esc(r.text) + '</span>').join('');
+    g('su-p-msg').textContent = cp.msg; g('su-p-msg').className = 'hint ' + (p ? (cp.ok ? 'ok' : 'bad') : '');
+    g('su-d-msg').textContent = !d ? 'Must be 21+' : age >= 21 ? '✓ 21+' : 'You must be 21+';
+    g('su-d-msg').className = 'hint ' + (d ? (age >= 21 ? 'ok' : 'bad') : '');
+    const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(g('su-e').value);
+    g('su-go').disabled = !(cu.ok && cp.ok && age >= 21 && emailOk);
+  }
+  function viewLogin(params) {
+    const form = '<form data-form="login" class="r" data-next="' + esc(params.next || '') + '"><h1 class="title" style="font-size:28px">Welcome back</h1>' +
+      '<div class="field"><label class="lab" for="li-u">Username or email</label><input class="input" id="li-u" autocomplete="username" required></div>' +
+      '<div class="field"><label class="lab" for="li-p">Password</label><input class="input" id="li-p" type="password" autocomplete="current-password" required></div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><label class="check-row"><input type="checkbox" checked>Keep me logged in</label><button type="button" class="link-btn" style="color:var(--gold)" data-act="forgot">Forgot password?</button></div>' +
+      '<div class="hint bad" id="li-err" role="alert"></div><button class="btn btn-gold btn-lg">Log in</button>' +
+      '<div class="or">OR</div><button type="button" class="btn btn-line" data-act="social" data-v="Apple">Continue with Apple</button><button type="button" class="btn btn-line" data-act="social" data-v="Google">Continue with Google</button>' +
+      '<p style="text-align:center;margin:0;font-size:14px" class="muted">New to Chalk &amp; Gold? <a href="#/signup' + (params.next ? '?next=' + encodeURIComponent(params.next) : '') + '">Create an account</a></p>' +
+      '<div class="demo-box"><b class="gold">Demo accounts</b> (password <code>chalk2026</code>)<br><button type="button" data-act="demo-login" data-v="demo_fan">demo_fan</button> a fan subscribed to 2 bettors<br><button type="button" data-act="demo-login" data-v="LockKing">LockKing</button> a verified bettor<br><button type="button" data-act="demo-login" data-v="admin">admin</button> the admin panel</div></form>';
+    return authLayout(form);
+  }
+
+  // ---------- bettor tools ----------
+  function bettorOnly(back) {
+    const u = me();
+    if (!u) return shell('', needLogin(back));
+    if (u.role !== 'bettor') return shell('', '<div class="page slim"><div class="panel empty"><h1 class="title">For bettors</h1><p style="margin:0">This page is for bettor accounts.</p><a class="btn btn-gold" href="#/">Back home</a></div></div>');
+    return null;
+  }
+
+  function viewPost() {
+    const block = bettorOnly('#/post'); if (block) return block;
+    const u = me(); const verified = u.verify === 'verified';
+    const p = ui.post || (ui.post = { sport: (S.bettor(u.username).sports[0] || 'nba'), legs: [{ pick: '', odds: '' }], stake: '', start: '', visibility: verified ? 'subs' : 'free', note: '', photo: '' });
+    if (!verified) p.visibility = 'free';
+    const free = p.visibility === 'free';
+    const dec = p.legs.reduce((a, l) => a * (l.odds ? U.toDec(l.odds) : 1), 1);
+    const filled = p.legs.filter((l) => l.pick.trim() && l.odds).length;
+    const opt = (v, t, s, dis) => '<button type="button" class="option" aria-pressed="' + (p.visibility === v) + '" data-act="post-vis" data-v="' + v + '"' + (dis ? ' disabled' : '') + '><span class="radio"><i></i></span><span><span class="t">' + t + '</span><br><span class="s">' + s + '</span></span></button>';
+    return shell('', '<div class="page slim r"><div class="page-head"><div><h1 class="title">Post a slip</h1><div class="subtitle">Post before the game starts. Every result counts toward your record.</div></div></div>' +
+      '<form data-form="post" novalidate style="display:flex;flex-direction:column;gap:18px">' +
+      '<label class="upload">' + (p.photo ? '<img src="' + esc(p.photo) + '" alt="Your slip photo"><span>Slip photo added · tap to retake</span>' : I.camera(28) + '<span><b style="color:var(--ink)">Add a photo of your slip</b><br>Screenshot or picture from your sportsbook (optional)</span>') + '<input type="file" accept="image/*" data-input="post-photo" aria-label="Slip photo"></label>' +
+      '<div class="form-grid"><div class="field"><label class="lab" for="ps-sport">Sport</label><select class="input" id="ps-sport" data-input="post-field" data-k="sport">' + U.SPORTS.map((s) => '<option value="' + s.id + '"' + (s.id === p.sport ? ' selected' : '') + '>' + esc(s.label) + '</option>').join('') + '</select></div>' +
+      '<div class="field"><label class="lab" for="ps-start">Game starts</label><input class="input" id="ps-start" type="datetime-local" data-input="post-field" data-k="start" value="' + esc(p.start) + '"></div></div>' +
+      '<div class="field"><span class="lab">Picks</span><div class="legs-edit">' + p.legs.map((l, i) => '<div class="leg-row"><label class="sr" for="lp' + i + '">Pick ' + (i + 1) + '</label><input class="input" id="lp' + i + '" placeholder="e.g. Celtics −4.5" maxlength="60" data-input="leg" data-i="' + i + '" data-k="pick" value="' + esc(l.pick) + '"><label class="sr" for="lo' + i + '">Odds ' + (i + 1) + '</label><input class="input" id="lo' + i + '" placeholder="−110" maxlength="6" inputmode="numeric" data-input="leg" data-i="' + i + '" data-k="odds" value="' + esc(l.odds) + '"><button type="button" class="icon-btn" style="border-radius:12px;width:44px;height:48px" aria-label="Remove pick ' + (i + 1) + '" data-act="leg-del" data-i="' + i + '"' + (p.legs.length === 1 ? ' disabled' : '') + '>' + I.x(18) + '</button></div>').join('') + '</div>' +
+      '<button type="button" class="btn btn-quiet btn-sm" style="align-self:flex-start" data-act="leg-add"' + (p.legs.length >= 12 ? ' disabled' : '') + '>' + I.plus(14) + ' Add a pick</button>' +
+      '<div class="hint" id="ps-odds">' + (filled ? esc((p.legs.length > 1 ? p.legs.length + '-leg parlay' : 'Straight bet') + ' · ' + U.toAm(dec)) : 'American odds like −110 or +150') + '</div></div>' +
+      '<div class="field"><label class="lab" for="ps-stake">Stake ($)</label><input class="input" id="ps-stake" inputmode="decimal" placeholder="50" data-input="post-field" data-k="stake" value="' + esc(p.stake) + '"></div>' +
+      '<div class="field"><span class="lab">Who can see the picks?</span><div style="display:flex;flex-direction:column;gap:8px">' +
+      opt('subs', 'Subscribers only', verified ? 'Picks hidden from others until the game ends' : 'Verify your ID to post paid slips', !verified) + opt('free', 'Free for everyone', 'Great for new fans') + '</div>' +
+      (!verified ? '<a href="#/verify" style="font-size:13px;font-weight:600">Verify your ID →</a>' : '') + '</div>' +
+      '<div class="panel" style="padding:16px;display:flex;flex-direction:column;gap:8px;font-size:14px;color:var(--ink-2);line-height:1.5"><div class="lab">What non-subscribers see</div>' +
+      (free ? '<div><b class="gold">✓ Everything.</b> Anyone can see this slip right away, with a Subscribe button pointing to your page.</div>'
+        : '<div><b class="gold">✓ Before the game:</b> sport, bet type, odds, start time and stake. The picks stay hidden.</div><div><b class="gold">✓ After the game:</b> the full slip unlocks for everyone, win or lose. Your record stays real and public.</div><div><b class="gold">✓ Several slips today?</b> They’re grouped into one card, so your page never looks like a wall of locks.</div>') + '</div>' +
+      '<div class="field"><label class="lab" for="ps-note">Note (optional)</label><textarea class="input" id="ps-note" maxlength="280" placeholder="Why you like it" data-input="post-field" data-k="note">' + esc(p.note) + '</textarea></div>' +
+      '<div class="hint bad" id="ps-err" role="alert"></div><button class="btn btn-gold btn-lg">' + (free ? 'Post free slip' : 'Post to subscribers') + '</button>' +
+      '<p class="fine">Tip: bettors who post 1 free slip a day get found by more new fans.</p></form></div>');
+  }
+
+  function viewEditProfile() {
+    const block = bettorOnly('#/settings/profile'); if (block) return block;
+    const u = me(); const b = S.bettor(u.username);
+    const e = ui.edit && ui.edit.h === b.handle ? ui.edit : (ui.edit = { h: b.handle, bio: b.bio || '', sports: b.sports.slice(), photo: b.photo || '' });
+    return shell('', '<div class="page slim r"><div class="page-head"><h1 class="title">Edit profile</h1><div style="display:flex;gap:8px"><a class="btn btn-quiet btn-sm" href="#/u/' + esc(b.handle) + '">Cancel</a><button class="btn btn-gold btn-sm" data-act="save-profile">Save changes</button></div></div>' +
+      '<div style="display:flex;flex-direction:column;gap:20px">' +
+      '<div class="list-row" style="gap:18px">' + U.avatar(Object.assign({}, b, { photo: e.photo }), 96) + '<div style="display:flex;flex-direction:column;gap:8px"><label class="btn btn-line btn-sm" style="position:relative">Change photo<input type="file" accept="image/*" data-input="edit-photo" style="position:absolute;inset:0;opacity:0;cursor:pointer" aria-label="Change photo"></label>' + (e.photo ? '<button class="btn btn-quiet btn-sm" data-act="edit-photo-rm">Remove photo</button>' : '') + '<span class="muted" style="font-size:12px">JPG or PNG</span></div></div>' +
+      '<div class="field"><span class="lab">Name</span><div class="input" style="display:flex;align-items:center;color:var(--muted)">@' + esc(b.handle) + '</div><span class="hint">Bettors can change their username once every 30 days. Contact support for now.</span></div>' +
+      '<div class="field"><span class="lab">Price</span><div class="list-row"><span class="display gold" style="font-size:20px;font-weight:700">' + U.money(b.price) + '/month</span><a href="#/settings/price" style="font-weight:600;font-size:14px">Change price</a></div></div>' +
+      '<div class="field"><label class="lab" for="ep-bio">Bio · <span id="ep-count">' + e.bio.length + '</span>/160</label><textarea class="input" id="ep-bio" maxlength="160" data-input="edit-bio">' + esc(e.bio) + '</textarea><div class="hint bad" id="ep-err" role="alert"></div></div>' +
+      '<div class="field"><span class="lab">Sports you bet on</span><div class="pills">' + U.SPORTS.map((s) => { const on = e.sports.indexOf(s.id) >= 0; return '<button type="button" class="chip' + (on ? '' : ' chalk') + '" aria-pressed="' + on + '" data-act="edit-sport" data-v="' + s.id + '">' + U.sportIcon(s.id, 16) + esc(s.label) + '</button>'; }).join('') + '</div></div>' +
+      '</div></div>');
+  }
+
+  function viewPrice() {
+    const block = bettorOnly('#/settings/price'); if (block) return block;
+    const u = me(); const b = S.bettor(u.username);
+    const p = ui.price && ui.price.h === b.handle ? ui.price : (ui.price = { h: b.handle, price: b.price, mode: 'keep', msg: '' });
+    const fee = (p.price * 0.2).toFixed(2), keep = (p.price * 0.8).toFixed(2);
+    const subsN = b.subs || 0;
+    const opt = (v, t, s) => '<button type="button" class="option" role="radio" aria-checked="' + (p.mode === v) + '" data-act="price-mode" data-v="' + v + '"><span class="radio"><i></i></span><span><span class="t">' + t + '</span><br><span class="s">' + s + '</span></span></button>';
+    return shell('', '<div class="page slim r"><div class="page-head"><div><h1 class="title">Monthly price</h1><div class="subtitle">Current price ' + U.money(b.price) + '/month</div></div></div>' +
+      '<div class="panel" style="display:flex;flex-direction:column;gap:16px;align-items:center"><div class="stepper"><button aria-label="Lower price" data-act="price-step" data-v="-1">−</button><div><div class="val" aria-live="polite">$' + p.price + '</div><div class="muted" style="text-align:center;font-size:13px">per month</div></div><button aria-label="Raise price" data-act="price-step" data-v="1">+</button></div>' +
+      '<div class="pills" style="justify-content:center">' + [10, 15, 20, 25, 30].map((v) => '<button type="button" class="chip" aria-pressed="' + (v === p.price) + '" data-act="price-set" data-v="' + v + '">$' + v + '</button>').join('') + '</div><div class="muted" style="font-size:13px">Between $5 and $100</div></div>' +
+      '<div class="panel" style="margin-top:16px;display:flex;flex-direction:column;gap:10px"><div class="kv"><span class="k">Fan pays</span><span>$' + p.price + '.00</span></div><div class="kv"><span class="k">Platform fee (20%)</span><span>−$' + fee + '</span></div><div class="rule gold"></div><div class="kv total"><span>You keep per subscriber</span><span class="gold">$' + keep + '</span></div></div>' +
+      '<div class="field" style="margin-top:20px"><span class="lab">Your ' + subsN.toLocaleString() + ' current subscribers</span><div role="radiogroup" style="display:flex;flex-direction:column;gap:8px">' + opt('keep', 'Keep their current price', 'Only new subscribers pay the new price. Best for keeping fans.') + opt('all', 'Change it for everyone', 'Current subscribers get a notice and the new price starts at their next renewal, at least 7 days from now.') + '</div></div>' +
+      (p.mode === 'all' ? '<div class="field" style="margin-top:16px"><label class="lab" for="pr-msg">Message to your subscribers · <span id="pr-count">' + p.msg.length + '</span>/200</label><textarea class="input" id="pr-msg" maxlength="200" data-input="price-msg" placeholder="Why the price is changing">' + esc(p.msg) + '</textarea></div>' : '') +
+      '<div class="hint bad" id="pr-err" role="alert" style="margin-top:8px"></div><button class="btn btn-gold btn-lg btn-block" style="margin-top:12px" data-act="price-save"' + (p.price === b.price ? ' disabled' : '') + '>' + (p.price === b.price ? 'No change' : 'Update price to $' + p.price + '/month') + '</button></div>');
+  }
+
+  function viewVerify() {
+    const block = bettorOnly('#/verify'); if (block) return block;
+    const u = me();
+    if (u.verify === 'verified') return shell('', '<div class="page slim"><div class="panel empty">' + I.verified(40) + '<h1 class="title">You’re verified</h1><p style="margin:0">You can charge subscribers and post paid slips.</p><a class="btn btn-gold" href="#/post">Post a slip</a></div></div>');
+    const v = ui.verify || (ui.verify = { step: u.verify === 'pending' ? 4 : 1, doc: 'dl', front: '', back: '', selfie: '' });
+    if (u.verify === 'pending') v.step = 4;
+    const needBack = v.doc !== 'pp';
+    const can = v.step === 1 || (v.step === 2 && v.front && (!needBack || v.back)) || (v.step === 3 && v.selfie);
+    const upl = (k, title, sub) => '<label class="upload">' + (v[k] ? '<img src="' + esc(v[k]) + '" alt="' + esc(title) + '"><span class="gold">✓ Added · Retake</span>' : I.camera(28) + '<span><b style="color:var(--ink)">' + title + '</b><br>' + sub + '</span>') + '<input type="file" accept="image/*" capture="environment" data-input="verify-file" data-k="' + k + '" aria-label="' + esc(title) + '"></label>';
+    let body = '';
+    if (v.step === 1) body = '<h2 class="display" style="margin:0;font-size:22px">Choose your ID</h2><p class="muted" style="margin:0;line-height:1.5">Bettors verify once before they can charge subscribers. It must be a current, government-issued photo ID.</p><div role="radiogroup" style="display:flex;flex-direction:column;gap:8px">' +
+      [['dl', 'Driver’s license', 'Front and back'], ['sid', 'State ID card', 'Front and back'], ['pp', 'Passport', 'Photo page only']].map(([id, n, s]) => '<button type="button" class="option" role="radio" aria-checked="' + (v.doc === id) + '" data-act="verify-doc" data-v="' + id + '"><span class="radio"><i></i></span><span><span class="t">' + n + '</span><br><span class="s">' + s + '</span></span></button>').join('') + '</div>';
+    else if (v.step === 2) body = '<h2 class="display" style="margin:0;font-size:22px">' + (v.doc === 'pp' ? 'Photo of your passport' : 'Photos of your ID') + '</h2><p class="muted" style="margin:0;line-height:1.5">Lay it flat in good light. All four corners showing, no glare, nothing covered.</p>' + upl('front', v.doc === 'pp' ? 'Passport photo page' : 'Front of ID', 'Tap to take a photo or upload') + (needBack ? upl('back', 'Back of ID', 'The side with the barcode') : '');
+    else if (v.step === 3) body = '<h2 class="display" style="margin:0;font-size:22px">Take a selfie</h2><p class="muted" style="margin:0;line-height:1.5">This proves the ID belongs to you. Face the camera, no hat or sunglasses.</p>' + upl('selfie', 'Take selfie', 'Front camera or upload');
+    else body = '<div class="empty" style="padding:20px 0">' + I.shield(40) + '<h2 class="display" style="margin:0;font-size:22px;color:var(--ink)">We’re checking your ID</h2><p style="margin:0;line-height:1.5">This usually takes a few minutes, sometimes up to a day. We’ll notify you when you’re verified. Meanwhile, you can keep posting free slips.</p><p style="margin:0;font-size:13px">Demo: log in as <b>admin</b> to approve it.</p><a class="btn btn-gold" href="#/">Back to home</a></div>';
+    return shell('', '<div class="page slim r"><div class="page-head"><div><h1 class="title">Verify your identity</h1><div class="subtitle">' + (v.step < 4 ? 'Step ' + v.step + ' of 3' : 'Submitted') + '</div></div>' + (v.step < 4 ? '<a class="btn btn-quiet btn-sm" href="#/">Save &amp; exit</a>' : '') + '</div>' +
+      '<div class="steps" aria-hidden="true">' + [1, 2, 3, 4].map((i) => '<span class="' + (i <= v.step ? 'on' : '') + '"></span>').join('') + '</div>' +
+      '<div class="panel" style="margin-top:20px;display:flex;flex-direction:column;gap:14px">' + body + '</div>' +
+      (v.step < 4 ? '<div style="display:flex;gap:10px;margin-top:16px">' + (v.step > 1 ? '<button class="btn btn-line" data-act="verify-back">Back</button>' : '') + '<button class="btn btn-gold" style="flex:1" data-act="verify-next"' + (can ? '' : ' disabled') + '>' + (v.step === 3 ? 'Submit for review' : 'Continue') + '</button></div>' : '') +
+      '<p class="fine" style="margin-top:16px">Your ID is encrypted and checked by our verification partner, [Verification Provider]. Chalk &amp; Gold never shows it to anyone, and it’s only used to confirm who you are. In this demo, photos stay on your device and are never saved.</p></div>');
+  }
+
+  function viewInvite() {
+    const block = bettorOnly('#/invite'); if (block) return block;
+    const u = me(); const link = SITE + '/join/' + u.username.toLowerCase();
+    return shell('', '<div class="page slim r"><h1 class="title">Invite bettors</h1>' +
+      '<div class="panel" style="margin-top:20px;text-align:center;display:flex;flex-direction:column;gap:10px;padding:28px"><div class="display" style="font-size:28px;font-weight:700;line-height:1.2">Bring a bettor,<br><span class="gold">keep 85%</span> for 3 months</div><p class="muted" style="margin:0;line-height:1.5">When a bettor you invite joins and gets their first subscriber, you keep 85% of your earnings instead of 80% for 3 months.</p></div>' +
+      '<div class="field" style="margin-top:20px"><span class="lab">Your invite link</span><div style="display:flex;gap:8px"><input class="input" readonly value="' + esc(link) + '" aria-label="Your invite link"><button class="btn btn-gold" data-act="copy" data-v="https://' + esc(link) + '">Copy</button></div></div>' +
+      '<div class="stats" style="margin-top:20px"><div><div class="stat-n">0</div><div class="stat-l">Invited</div></div><div><div class="stat-n">0</div><div class="stat-l">Joined</div></div><div><div class="stat-n">$0</div><div class="stat-l">Bonus earned</div></div></div>' +
+      '<p class="muted" style="font-size:13px;margin-top:14px">Invite tracking starts when the live site launches.</p></div>');
+  }
+
+  function viewShare(id) {
+    const sl = S.slip(id);
+    if (!sl || sl.result !== 'won') return shell('', '<div class="page slim"><div class="panel empty"><h1 class="title">Nothing to share</h1><p style="margin:0">Only winning slips get a share card.</p><a class="btn btn-gold" href="#/">Back home</a></div></div>');
+    const b = S.bettor(sl.bettor), r = recordOf(b), dec = U.slipDec(sl);
+    const link = SITE + '/' + b.handle.toLowerCase();
+    return shell('', '<div class="page slim r"><h1 class="title" style="text-align:center;margin-bottom:20px">' + (isOwner(b.handle) ? 'Share your win' : 'Share this win') + '</h1>' +
+      '<div class="share-card"><div style="display:flex;justify-content:space-between;align-items:center">' + U.logo() + '<span class="cashed">CASHED</span></div>' +
+      '<div class="lab">' + esc(U.sport(sl.sport).label + ' ' + (sl.legs.length > 1 ? 'parlay' : 'straight')) + '</div><div><div class="lab" style="font-size:11px">Payout</div><div class="big">' + U.money(sl.stake * dec) + '</div><div class="muted" style="font-size:13px;margin-top:6px">' + dec.toFixed(2) + 'x · ' + U.money(sl.stake) + ' stake · +' + U.money(sl.stake * (dec - 1)) + ' profit</div></div>' +
+      '<div class="slip">' + sl.legs.map((l) => '<div class="leg"><span class="chalk">' + esc(l.pick) + '</span><span class="chalk o">' + esc(U.fmtOdds(l.odds)) + '</span></div>').join('') + '</div>' +
+      '<div class="list-row">' + U.avatar(b, 40) + '<div class="grow"><div style="font-weight:700">' + esc(b.handle) + '</div><div class="muted" style="font-size:12px">' + r.w + '–' + r.l + ' · ' + r.rate + '% win rate</div></div><div style="text-align:right;font-size:12px"><div class="muted">Tail me on</div><div class="gold" style="font-weight:700">' + esc(link) + '</div></div></div></div>' +
+      '<p class="muted" style="text-align:center;font-size:13px">Every share has the bettor’s link, so new fans land on their profile.</p><div style="display:flex;gap:10px;justify-content:center"><button class="btn btn-gold" data-act="copy" data-v="https://' + esc(link) + '">Copy link</button><a class="btn btn-line" href="#/u/' + esc(b.handle) + '">Back to profile</a></div></div>');
+  }
+
+  // ---------- admin ----------
+  function viewAdmin() {
+    const u = me();
+    if (!u) return shell('', needLogin('#/admin'));
+    if (u.role !== 'admin') return shell('', '<div class="page slim"><div class="panel empty"><h1 class="title">Admins only</h1><a class="btn btn-gold" href="#/">Back home</a></div></div>');
+    const st = S.state;
+    const bettors = S.bettors();
+    const subsCount = bettors.reduce((a, b) => a + (b.subs || 0), 0);
+    const gross = bettors.reduce((a, b) => a + (b.subs || 0) * b.price, 0);
+    const card = bettors.reduce((a, b) => a + (b.subs || 0) * (b.price * 0.029 + 0.30), 0);
+    const platform = gross * 0.2 - card;
+    const pending = st.users.filter((x) => x.verify === 'pending');
+    const reports = st.reports.filter((r) => r.status === 'open');
+    const reportRow = (r) => {
+      let what = '';
+      if (r.kind === 'slip') { const sl = S.slip(r.target); what = sl ? esc(sl.bettor) + '’s slip: ' + esc(sl.legs.map((l) => l.pick).join(', ')) : 'Slip (already removed)'; }
+      else if (r.kind === 'message') { const m = S.messages(r.handle).find((x) => x.id === r.target); what = m ? esc(m.user) + ' in ' + esc(r.handle) + '’s room: “' + esc(m.text) + '”' : 'Message (already removed)'; }
+      else what = 'Profile @' + esc(r.target);
+      const offender = r.kind === 'message' ? r.user : r.handle;
+      return '<tr><td>' + U.rel(r.at) + '</td><td>' + what + '</td><td>' + esc(r.reason) + '</td><td>@' + esc(r.by) + '</td><td><div style="display:flex;gap:6px;flex-wrap:wrap">' + (r.kind !== 'profile' ? '<button class="btn btn-sm btn-danger" data-act="admin-remove" data-id="' + esc(r.id) + '">Remove</button>' : '') + (S.findUser(offender) ? '<button class="btn btn-sm btn-quiet" data-act="admin-strike" data-id="' + esc(r.id) + '" data-user="' + esc(offender) + '">Strike</button>' : '') + '<button class="btn btn-sm btn-quiet" data-act="admin-dismiss" data-id="' + esc(r.id) + '">Dismiss</button></div></td></tr>';
+    };
+    return shell('', '<div class="page r"><div class="page-head"><div><h1 class="title">Admin</h1><div class="subtitle">Approve bettors, handle reports and watch revenue.</div></div></div>' +
+      '<div class="grid-cards" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">' +
+      [['Bettors', bettors.length], ['Paid subscriptions', subsCount.toLocaleString()], ['Fans pay / month', U.money(gross)], ['Platform keeps / month (after card fees, approx.)', U.money(platform)]].map(([l, v]) => '<div class="panel"><div class="lab">' + l + '</div><div class="display gold" style="font-size:28px;font-weight:700;margin-top:6px">' + v + '</div></div>').join('') + '</div>' +
+      '<p class="muted" style="font-size:12px;margin:8px 0 0">Sample numbers. 20% platform cut, card fees estimated at 2.9% + $0.30 per subscription.</p>' +
+      '<h2 class="display" style="margin:32px 0 12px;font-size:22px">ID checks waiting (' + pending.length + ')</h2>' +
+      (pending.length ? '<div class="panel scroll-x"><table class="tbl"><thead><tr><th>Bettor</th><th>Joined</th><th></th></tr></thead><tbody>' + pending.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + U.day(x.created) + '</td><td><div style="display:flex;gap:6px"><button class="btn btn-sm btn-gold" data-act="admin-verify" data-user="' + esc(x.username) + '" data-v="verified">Approve</button><button class="btn btn-sm btn-quiet" data-act="admin-verify" data-user="' + esc(x.username) + '" data-v="none">Reject</button></div></td></tr>').join('') + '</tbody></table></div>' : '<div class="panel muted">No ID checks waiting.</div>') +
+      '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Open reports (' + reports.length + ')</h2>' +
+      (reports.length ? '<div class="panel scroll-x"><table class="tbl"><thead><tr><th>When</th><th>What</th><th>Reason</th><th>From</th><th></th></tr></thead><tbody>' + reports.map(reportRow).join('') + '</tbody></table></div>' : '<div class="panel muted">No open reports. Use any Report button to try this out.</div>') +
+      '<p class="muted" style="font-size:13px">Strike rule in this demo: 3 strikes and the account is banned. The plan still has to settle the real rule.</p>' +
+      '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Accounts</h2><div class="panel scroll-x"><table class="tbl"><thead><tr><th>User</th><th>Type</th><th>ID</th><th>Strikes</th><th>Status</th></tr></thead><tbody>' +
+      st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.role) + '</td><td>' + (x.role === 'bettor' ? esc(x.verify) : '—') + '</td><td>' + (x.strikes || 0) + '</td><td>' + (x.banned ? '<span class="badge lost">BANNED</span>' : '<span class="badge outline">Active</span>') + '</td></tr>').join('') + '</tbody></table></div></div>');
+  }
+
+  // ================= router =================
+  function parse() {
+    const raw = location.hash.replace(/^#/, '') || '/';
+    const [path, qs] = raw.split('?');
+    const params = {}; (qs || '').split('&').filter(Boolean).forEach((kv) => { const [k, v] = kv.split('='); params[decodeURIComponent(k)] = decodeURIComponent(v || ''); });
+    return { parts: path.split('/').filter(Boolean).map(decodeURIComponent), params };
+  }
+  function render() {
+    closeMenus(); U.closeModal();
+    const { parts, params } = parse();
+    const [a, b, c] = parts;
+    let html, title = 'Chalk & Gold';
+    if (!a) { const u = me(); const hasFollow = u && (u.role === 'bettor' || Object.keys(S.mySubs()).some((h) => S.isSubscribed(h))); html = viewFeed(hasFollow ? 'following' : 'discover'); }
+    else if (a === 'following') html = viewFeed('following');
+    else if (a === 'top') { html = viewFeed('top'); title = 'Top records \u00b7 Chalk & Gold'; }
+    else if (a === 'discover') { html = viewFeed('discover'); title = 'Discover · Chalk & Gold'; }
+    else if (a === 'leaderboard') { html = viewLeaderboard(); title = 'Leaderboard · Chalk & Gold'; }
+    else if (a === 'u' && b) {
+      title = b + ' · Chalk & Gold';
+      if (c === 'subscribe') html = viewSubscribe(b);
+      else if (c === 'chat') html = viewChat(b);
+      else html = viewProfile(b, c);
+    }
+    else if (a === 'subscriptions') { html = viewSubscriptions(); title = 'Subscriptions · Chalk & Gold'; }
+    else if (a === 'signup') { if (me()) { go('#/'); return; } html = viewSignup(params); title = 'Sign up · Chalk & Gold'; }
+    else if (a === 'login') { if (me()) { go(params.next || '#/'); return; } html = viewLogin(params); title = 'Log in · Chalk & Gold'; }
+    else if (a === 'post') { html = viewPost(); title = 'Post a slip · Chalk & Gold'; }
+    else if (a === 'settings' && b === 'profile') html = viewEditProfile();
+    else if (a === 'settings' && b === 'price') html = viewPrice();
+    else if (a === 'verify') html = viewVerify();
+    else if (a === 'invite') html = viewInvite();
+    else if (a === 'share' && b) html = viewShare(b);
+    else if (a === 'admin') { html = viewAdmin(); title = 'Admin · Chalk & Gold'; }
+    else html = shell('', '<div class="page slim"><div class="panel empty"><h1 class="title">Page not found</h1><a class="btn btn-gold" href="#/">Back home</a></div></div>');
+    if (html === '') return;
+    document.title = title;
+    app.innerHTML = html;
+    if (a === 'signup') signupCheck();
+    const msgs = document.getElementById('msgs'); if (msgs) msgs.scrollTop = msgs.scrollHeight;
+    if (!render.keepScroll) window.scrollTo(0, 0);
+    render.keepScroll = false;
+  }
+  const rerender = () => { render.keepScroll = true; const y = window.scrollY; render(); window.scrollTo(0, y); };
+
+  // ================= events =================
+  function reportModal(d) {
+    if (!me()) { go('#/login'); return; }
+    const reasons = d.kind === 'slip' ? ['Fake or edited slip', 'Posted after the game started', 'Spam or selling picks elsewhere', 'Something else'] : d.kind === 'message' ? ['Hate, slurs or harassment', 'Spam or scam', 'Sexual or violent content', 'Something else'] : ['Offensive name or bio', 'Pretending to be someone else', 'Fake record', 'Something else'];
+    const box = U.modal('<h2>Report this ' + (d.kind === 'profile' ? 'profile' : d.kind) + '</h2><p>Reports are private. Our team reviews every one.</p><div role="radiogroup" style="display:flex;flex-direction:column;gap:8px">' + reasons.map((r, i) => '<button type="button" class="option" role="radio" aria-checked="' + (i === 0) + '" data-reason="' + esc(r) + '"><span class="radio"><i></i></span><span class="t">' + esc(r) + '</span></button>').join('') + '</div><div class="modal-actions"><button class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-gold" data-act="send-report">Send report</button></div>', { label: 'Report' });
+    box.dataset.kind = d.kind; box.dataset.target = d.target; box.dataset.handle = d.handle || ''; box.dataset.user = d.user || '';
+  }
+
+  const actions = {
+    'toggle-menu': (el) => { const open = el.getAttribute('aria-expanded') === 'true'; closeMenus(); if (!open) openMenu(el, el.dataset.menu); },
+    logout: () => { S.logOut(); U.toast('Logged out'); go('#/'); },
+    reset: () => { U.modal('<h2>Reset the demo?</h2><p>This clears every account, subscription, slip and message you made in this browser and brings back the sample data.</p><div class="modal-actions"><button class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-gold" data-act="reset-yes">Reset</button></div>'); },
+    'reset-yes': async () => { await S.reset(); Object.assign(ui, { post: null, verify: null, price: null, edit: null, signup: { role: 'fan' } }); U.toast('Demo data reset'); go('#/'); },
+    'close-modal': () => U.closeModal(),
+    'feed-tab': (el) => go(el.dataset.v === 'discover' ? '#/discover' : el.dataset.v === 'top' ? '#/top' : '#/following'),
+    sport: (el) => { ui.sport = el.dataset.v; rerender(); },
+    'lb-sport': (el) => { ui.lbSport = el.dataset.v; rerender(); },
+    'lb-period': (el) => { ui.lbPeriod = el.dataset.v; rerender(); },
+    tail: (el) => { if (!me()) { go('#/login'); return; } const on = S.toggleReact('tail:' + el.dataset.id); U.toast(on ? 'Tailing this slip' : 'Stopped tailing'); rerender(); },
+    react: (el) => { S.toggleReact(el.dataset.key); rerender(); },
+    grade: (el) => { S.grade(el.dataset.id, el.dataset.r); U.toast('Marked ' + el.dataset.r + '. Your record is updated.'); rerender(); },
+    report: (el) => reportModal(el.dataset),
+    'send-report': () => {
+      const box = document.querySelector('.modal'); const pick = box.querySelector('[aria-checked="true"]');
+      S.report({ kind: box.dataset.kind, target: box.dataset.target, handle: box.dataset.handle, user: box.dataset.user, reason: pick ? pick.dataset.reason : 'Something else' });
+      U.closeModal(); U.toast('Thanks. We’ll review it.');
+    },
+    pay: (el) => {
+      const b = S.bettor(el.dataset.h);
+      U.modal('<h2>Confirm demo payment</h2><p>This is the demo, so no card is charged. In the live site this button opens [Payment Provider]’s secure checkout for ' + U.money(b.price, true) + '/month.</p><div class="modal-actions"><button class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-gold" data-act="pay-yes" data-h="' + esc(b.handle) + '">Subscribe</button></div>');
+    },
+    'pay-yes': (el) => { S.subscribe(el.dataset.h); U.closeModal(); U.toast('Subscribed to ' + el.dataset.h); render(); },
+    'ask-cancel': (el) => { const h = el.dataset.h; const rec = S.mySubs()[h]; U.modal('<h2>Unsubscribe from ' + esc(h) + '?</h2><p>You won’t be charged again. You’ll still see ' + esc(h) + '’s slips until ' + U.day(rec.renews) + '.</p><div class="modal-actions"><button class="btn btn-danger" data-act="cancel-yes" data-h="' + esc(h) + '">Unsubscribe</button><button class="btn btn-gold" data-act="close-modal">Keep subscription</button></div>', { label: 'Confirm unsubscribe' }); },
+    'cancel-yes': (el) => { S.cancel(el.dataset.h); U.closeModal(); U.toast('Subscription canceled'); rerender(); },
+    resub: (el) => { S.subscribe(el.dataset.h); U.toast('Resubscribed to ' + el.dataset.h); rerender(); },
+    role: (el) => { ui.signup.role = el.dataset.v; render(); },
+    'name-rules': () => U.modal('<h2>Username rules</h2><div class="lab gold">Allowed</div><p>3 to 20 characters. Letters, numbers, underscores ( _ ) and periods ( . ). Must start with a letter. Not case-sensitive: LockKing and lockking are the same name.</p><div class="lab" style="color:var(--lost)">Not allowed</div><p>Spaces, emojis or symbols like @ # $ !. Two periods or underscores in a row, or ending with a period. Names already taken. Hate, slurs, sexual or violent words, or bullying. Pretending to be someone else: real people, other bettors, sportsbooks, teams or leagues. Words that look official: admin, support, mod, staff, chalkngold. Personal info like phone numbers or emails. Promoting other sites or selling picks outside Chalk &amp; Gold.</p><p class="muted" style="font-size:13px">Names that break these rules can be changed or removed. Bettors can change their username once every 30 days.</p><div class="modal-actions"><button class="btn btn-gold" data-act="close-modal">Got it</button></div>', { label: 'Username rules' }),
+    social: (el) => U.toast(el.dataset.v + ' sign-in turns on with the live login service'),
+    forgot: () => U.toast('Reset links are emailed in the live site and expire after a short time'),
+    'demo-login': (el) => { document.getElementById('li-u').value = el.dataset.v; document.getElementById('li-p').value = 'chalk2026'; document.querySelector('[data-form="login"]').requestSubmit(); },
+    copy: (el) => U.copy(el.dataset.v),
+    'leg-add': () => { ui.post.legs.push({ pick: '', odds: '' }); rerender(); const ins = document.querySelectorAll('[data-k="pick"]'); ins[ins.length - 1].focus(); },
+    'leg-del': (el) => { ui.post.legs.splice(+el.dataset.i, 1); rerender(); },
+    'post-vis': (el) => { ui.post.visibility = el.dataset.v; rerender(); },
+    'edit-sport': (el) => { const s = ui.edit.sports, i = s.indexOf(el.dataset.v); if (i >= 0) s.splice(i, 1); else s.push(el.dataset.v); rerender(); },
+    'edit-photo-rm': () => { ui.edit.photo = ''; rerender(); },
+    'save-profile': () => {
+      const c = M.checkText(ui.edit.bio); if (!c.ok) { document.getElementById('ep-err').textContent = c.msg; return; }
+      try { S.updateProfile(ui.edit.h, { bio: ui.edit.bio.trim(), sports: ui.edit.sports, photo: ui.edit.photo }); }
+      catch (e) { document.getElementById('ep-err').textContent = 'That photo is too big to save in the demo. Try a smaller one.'; return; }
+      const h = ui.edit.h; ui.edit = null; U.toast('Profile saved'); go('#/u/' + h);
+    },
+    'price-step': (el) => { ui.price.price = Math.max(5, Math.min(100, ui.price.price + +el.dataset.v)); rerender(); },
+    'price-set': (el) => { ui.price.price = +el.dataset.v; rerender(); },
+    'price-mode': (el) => { ui.price.mode = el.dataset.v; rerender(); },
+    'price-save': () => {
+      const p = ui.price; const c = M.checkText(p.msg); if (!c.ok) { document.getElementById('pr-err').textContent = c.msg; return; }
+      S.changePrice(p.h, p.price, p.mode, p.msg.trim()); ui.price = null;
+      U.toast(p.mode === 'all' ? 'Price updated. Subscribers were notified.' : 'Price updated for new subscribers'); go('#/u/' + p.h);
+    },
+    'verify-doc': (el) => { ui.verify.doc = el.dataset.v; ui.verify.front = ''; ui.verify.back = ''; rerender(); },
+    'verify-back': () => { ui.verify.step--; rerender(); },
+    'verify-next': () => {
+      const v = ui.verify;
+      if (v.step === 3) { ['front', 'back', 'selfie'].forEach((k) => { if (v[k]) URL.revokeObjectURL(v[k]); v[k] = ''; }); S.setVerify(me().username, 'pending'); v.step = 4; U.toast('Submitted for review'); }
+      else v.step++;
+      rerender();
+    },
+    'admin-verify': (el) => { S.setVerify(el.dataset.user, el.dataset.v); if (el.dataset.v === 'verified') { S.state.verifiedAt = Date.now(); S.save(); } U.toast(el.dataset.v === 'verified' ? '@' + el.dataset.user + ' is verified' : 'ID rejected. They can try again.'); rerender(); },
+    'admin-remove': (el) => { const r = S.state.reports.find((x) => x.id === el.dataset.id); if (r.kind === 'slip') S.removeSlip(r.target); else S.state.removed['msg:' + r.target] = true; r.status = 'removed'; S.save(); U.toast('Removed'); rerender(); },
+    'admin-strike': (el) => { const res = S.strike(el.dataset.user); const r = S.state.reports.find((x) => x.id === el.dataset.id); r.status = 'actioned'; S.save(); U.toast('@' + el.dataset.user + ': ' + res); rerender(); },
+    'admin-dismiss': (el) => { const r = S.state.reports.find((x) => x.id === el.dataset.id); r.status = 'dismissed'; S.save(); rerender(); }
+  };
+
+  document.addEventListener('click', (e) => {
+    const opt = e.target.closest('.modal [data-reason]');
+    if (opt) { opt.parentNode.querySelectorAll('[data-reason]').forEach((o) => o.setAttribute('aria-checked', String(o === opt))); return; }
+    const el = e.target.closest('[data-act]');
+    if (!el) { if (!e.target.closest('.menu')) closeMenus(); if (!e.target.closest('.search')) { const r = document.getElementById('q-results'); if (r) r.innerHTML = ''; } return; }
+    if (el.disabled) return;
+    const fn = actions[el.dataset.act]; if (fn) { e.preventDefault(); fn(el); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMenus(); const r = document.getElementById('q-results'); if (r) r.innerHTML = ''; } });
+
+  document.addEventListener('input', async (e) => {
+    const el = e.target, k = el.dataset.input; if (!k) return;
+    if (k === 'search') {
+      const q = el.value.trim().toLowerCase(); const box = document.getElementById('q-results');
+      if (!q) { box.innerHTML = ''; return; }
+      const hits = S.bettors().filter((b) => b.handle.toLowerCase().indexOf(q) >= 0 || b.sports.some((s) => U.sport(s).label.toLowerCase().indexOf(q) >= 0)).slice(0, 6);
+      box.innerHTML = '<div class="search-results" role="listbox" aria-label="Bettors">' + (hits.length ? hits.map((b) => '<a role="option" href="#/u/' + esc(b.handle) + '">' + U.avatar(b, 32) + '<span style="flex:1"><b>' + esc(b.handle) + '</b><br><span class="muted" style="font-size:12px">' + b.sports.map((s) => esc(U.sport(s).label)).join(' · ') + ' · ' + U.money(b.price) + '/mo</span></span></a>').join('') : '<div class="muted" style="padding:10px;font-size:14px">No bettors match “' + esc(el.value) + '”</div>') + '</div>';
+    }
+    else if (k === 'su-u' || k === 'su-p' || k === 'su-d' || k === 'su-e') signupCheck();
+    else if (k === 'post-field') ui.post[el.dataset.k] = el.value;
+    else if (k === 'leg') {
+      ui.post.legs[+el.dataset.i][el.dataset.k] = el.value;
+      const legs = ui.post.legs; const filled = legs.filter((l) => l.pick.trim() && l.odds).length;
+      const dec = legs.reduce((a, l) => a * (l.odds ? U.toDec(l.odds) : 1), 1);
+      document.getElementById('ps-odds').textContent = filled ? (legs.length > 1 ? legs.length + '-leg parlay' : 'Straight bet') + ' · ' + U.toAm(dec) : 'American odds like −110 or +150';
+    }
+    else if (k === 'post-photo') { try { ui.post.photo = await U.shrinkImage(el.files[0], 900); rerender(); } catch (err) { U.toast(err.message); } }
+    else if (k === 'edit-bio') { ui.edit.bio = el.value; document.getElementById('ep-count').textContent = el.value.length; document.getElementById('ep-err').textContent = ''; }
+    else if (k === 'edit-photo') { try { ui.edit.photo = await U.shrinkImage(el.files[0], 256); rerender(); } catch (err) { U.toast(err.message); } }
+    else if (k === 'price-msg') { ui.price.msg = el.value; document.getElementById('pr-count').textContent = el.value.length; }
+    else if (k === 'verify-file') { const f = el.files[0]; if (f && /^image\//.test(f.type)) { ui.verify[el.dataset.k] = URL.createObjectURL(f); rerender(); } }
+  });
+  document.addEventListener('change', (e) => { if (e.target.matches('select[data-input="post-field"]')) ui.post[e.target.dataset.k] = e.target.value; });
+
+  document.addEventListener('submit', async (e) => {
+    const f = e.target; const kind = f.dataset.form; if (!kind) return;
+    e.preventDefault();
+    if (kind === 'login') {
+      const err = document.getElementById('li-err'); err.textContent = '';
+      try { await S.logIn(document.getElementById('li-u').value.trim(), document.getElementById('li-p').value); U.toast('Welcome back'); go(f.dataset.next || '#/'); }
+      catch (x) { err.textContent = x.message; }
+    } else if (kind === 'signup') {
+      signupCheck();
+      if (document.getElementById('su-go').disabled) return;
+      const err = document.getElementById('su-err'); err.textContent = '';
+      const role = ui.signup.role;
+      try {
+        await S.signUp({ username: document.getElementById('su-u').value.trim(), email: document.getElementById('su-e').value.trim(), password: document.getElementById('su-p').value, birthday: document.getElementById('su-d').value, role });
+        ui.signup = { role: 'fan' };
+        const next = parse().params.next;
+        U.toast('Account created');
+        go(role === 'bettor' ? '#/settings/profile' : (next || '#/discover'));
+      } catch (x) { err.textContent = x.message; }
+    } else if (kind === 'chat') {
+      const input = document.getElementById('chat-in'); const text = input.value.trim(); const errEl = document.getElementById('chat-err');
+      if (!text) return;
+      const c = M.checkText(text); if (!c.ok) { errEl.textContent = c.msg; return; }
+      const h = f.dataset.h; const pin = document.getElementById('chat-pin');
+      S.postMessage(h, text);
+      if (pin && pin.checked) S.setPin(h, text);
+      rerender(); const ni = document.getElementById('chat-in'); if (ni) ni.focus();
+    } else if (kind === 'post') {
+      const p = ui.post; const err = document.getElementById('ps-err');
+      const legs = p.legs.map((l) => ({ pick: l.pick.trim(), odds: l.odds.trim().replace('−', '-') })).filter((l) => l.pick || l.odds);
+      const start = p.start ? new Date(p.start).getTime() : NaN;
+      const stake = parseFloat(p.stake);
+      let msg = '';
+      if (!legs.length) msg = 'Add at least one pick.';
+      else if (legs.some((l) => !l.pick)) msg = 'Every pick needs a name.';
+      else if (legs.some((l) => !/^[+-]?\d{3,5}$/.test(l.odds) || Math.abs(+l.odds) < 100)) msg = 'Odds should look like −110 or +150.';
+      else if (!(stake > 0) || stake > 100000) msg = 'Enter the stake in dollars.';
+      else if (!isFinite(start)) msg = 'Add when the game starts.';
+      else if (start <= Date.now()) msg = 'This game has already started. Slips must be posted before the game so the record stays honest.';
+      else { const c = M.checkText(p.note + ' ' + legs.map((l) => l.pick).join(' ')); if (!c.ok) msg = c.msg; }
+      if (msg) { err.textContent = msg; return; }
+      const sl = { bettor: me().username, sport: p.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs: legs.map((l) => ({ pick: l.pick, odds: l.odds })), stake, startsAt: start, postedAt: Date.now(), visibility: p.visibility, note: p.note.trim(), tailing: 0, result: 'pending', photo: p.photo };
+      sl.odds = U.slipOdds(sl);
+      try { S.addSlip(sl); } catch (x) { sl.photo = ''; S.state.slips.pop(); try { S.addSlip(sl); U.toast('Photo was too big to keep in the demo, slip posted without it'); } catch (y) { err.textContent = 'Couldn’t save. Try reset demo data.'; return; } }
+      ui.post = null; U.toast(sl.visibility === 'free' ? 'Free slip posted' : 'Posted to subscribers'); go('#/u/' + me().username);
+    }
+  });
+
+  window.addEventListener('hashchange', render);
+  S.seedAccounts().then(render);
+})();
