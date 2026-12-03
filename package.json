@@ -1,0 +1,10 @@
+{
+  "name": "chalkngold",
+  "private": true,
+  "description": "Chalk & Gold: the website (index.html, css, js, brand) and its server (server/). Hosting builds and starts from here.",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "build": "npm --prefix server ci --omit=dev",
+    "start": "npm --prefix server start"
+  }
+}
