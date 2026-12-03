@@ -71,7 +71,7 @@ Stripe prices can't be edited, so every change creates a new Price and archives 
 
 Moves use `proration_behavior: 'none'`, so there is never a surprise mid-month charge or credit. The bettor's message (up to 200 characters) goes through the same word filter as chat.
 
-**Email:** with `SMTP_*` set in `.env` emails really send (Google Workspace works: see `.env.example`). Without it, they're saved to `data/outbox.json` so nothing goes out by accident while testing.
+**Email:** with `SMTP_*` set in `.env` emails really send (Google Workspace works: see `.env.example`). Without it, they're saved to `data/outbox.json` so nothing goes out by accident while testing. After filling in `SMTP_*`, check it with `npm run test-email -- you@example.com`.
 
 ## Before going live
 
