@@ -274,7 +274,14 @@ textarea.input { height: auto; min-height: 96px; padding: 12px 14px; resize: ver
 /* Desktop: the brand panel stays centered in the window while a long form (sign up) scrolls beside it. */
 @media (min-width: 761px) {
   .auth { align-items: flex-start; }
-  .auth-hero { position: sticky; top: 0; height: 100vh; border-right: none; }
+  .auth-hero { position: sticky; top: 0; height: 100vh; border-right: none; align-items: center; text-align: center; gap: 0; padding: 48px 40px;
+    background: radial-gradient(520px 360px at 50% 46%, rgba(212,175,55,.10) 0%, rgba(212,175,55,0) 70%), radial-gradient(1200px 500px at 0% 0%, #15130B 0%, #000 60%); }
+  .auth-hero > a { display: inline-flex; justify-content: center; }
+  .auth-hero .logo { font-size: clamp(26px, 4.1vw, 62px); justify-content: center; flex-wrap: nowrap; white-space: nowrap; }
+  .auth-hero .est { display: flex; align-items: center; gap: 14px; margin: 22px 0 26px; letter-spacing: 6px; }
+  .auth-hero .est::before, .auth-hero .est::after { content: ''; width: 44px; height: 1px; background: linear-gradient(90deg, transparent, var(--gold)); }
+  .auth-hero .est::after { background: linear-gradient(90deg, var(--gold), transparent); }
+  .auth-hero p { max-width: 400px; font-size: 20px; line-height: 1.5; text-wrap: balance; }
   .auth-form { min-height: 100vh; border-left: 1px solid var(--gold); }
 }
 @media (max-width: 760px) { .auth-hero { padding: 32px 20px; border-right: none; border-bottom: 1px solid var(--gold); flex-basis: 100%; } .auth-hero .logo { font-size: 32px; } .auth-hero p { font-size: 17px; } }
