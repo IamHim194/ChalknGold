@@ -83,6 +83,10 @@ Everything is stored in the browser's `localStorage` (`js/store.js`). That's fin
 | `js/moderation.js` | Same rules, run on the server, plus an automated moderation service |
 | Sample bettors/slips in `js/data.js` | Real bettors |
 
+## Payments server (server/)
+
+The `server/` folder is the start of the real backend: Stripe Connect (bettor payouts), Billing + Checkout (fan subscriptions), Customer Portal, Stripe Tax and webhooks. It runs in Stripe test mode. See `server/README.md`. The website above still runs as a demo until real logins are connected.
+
 ## Files
 
 ```
