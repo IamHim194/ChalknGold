@@ -162,3 +162,17 @@ test('the server never serves its own code, .env or database', async () => {
   assert.equal((await fetch(base + '/js/app.js')).status, 200);
   assert.equal((await fetch(base + '/')).status, 200);
 });
+
+test('a logged-in fan can switch to a bettor account (terms required, once only)', async () => {
+  const j = jar();
+  const r0 = await signup(j, { username: 'SwitchFan', email: 'switch.fan@example.com' });
+  assert.equal(r0.status, 200, JSON.stringify(r0.json));
+  assert.equal((await call('/api/me/become-bettor', { j, body: {} })).status, 400); // no terms
+  const r = await call('/api/me/become-bettor', { j, body: { terms: true } });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.me.role, 'bettor');
+  assert.ok(db().profiles.SwitchFan, 'bettor profile created');
+  assert.ok((await call('/api/bootstrap', { j })).json.bettors.some((b) => b.handle === 'SwitchFan'));
+  assert.equal((await call('/api/me/become-bettor', { j, body: { terms: true } })).status, 400); // already a bettor
+  assert.equal((await call('/api/me/become-bettor', { body: { terms: true } })).status, 401); // logged out
+});

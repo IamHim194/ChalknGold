@@ -248,6 +248,12 @@
     },
     removePinEmoji(base, e) { const list = (load().pinEmojis || {})[base] || []; const i = list.indexOf(e); if (i >= 0) list.splice(i, 1); save(); }, // demo: you were the only one
     markSeen() { load().seenAt = Date.now(); save(); },
+    async becomeBettor() {
+      const u = S.user(); if (!u || u.role !== 'fan') throw new Error('Only fan accounts can switch to bettor.');
+      u.role = 'bettor'; if (u.verify === 'verified') u.verify = 'pending';
+      const s = load(); if (!s.profiles[u.username]) s.profiles[u.username] = { bio: '', sports: [], price: 10, subs: 0 };
+      save();
+    },
     refresh() { return Promise.resolve(); },
     live: false
   };

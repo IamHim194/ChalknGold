@@ -149,6 +149,21 @@ accounts.post('/me', requireUser, (req, res) => {
 });
 accounts.post('/me/seen', requireUser, (req, res) => { req.user.seenAt = Date.now(); save(); res.json({ ok: true }); });
 
+// A fan who wants to post picks switches their account to bettor (same login, same subscriptions).
+accounts.post('/me/become-bettor', requireUser, (req, res) => {
+  const u = req.user;
+  if (u.role === 'bettor') return res.status(400).json({ error: 'You’re already a bettor.' });
+  if (u.role !== 'fan') return res.status(400).json({ error: 'This account can’t become a bettor.' });
+  if (!req.body?.terms) return res.status(400).json({ error: 'Please agree to the Terms to continue.' });
+  const blocked = rgBlock(u); if (blocked) return res.status(403).json({ error: blocked });
+  u.role = 'bettor';
+  if (u.verify === 'verified') u.verify = 'pending'; // ID already checked as a fan: an admin still approves them as a bettor
+  u.bettorAt = Date.now(); u.termsVersion = TERMS_VERSION; u.termsAt = Date.now();
+  if (!db().profiles[u.username]) db().profiles[u.username] = { bio: '', sports: [], price: 10 };
+  save();
+  res.json({ me: publicMe(u) });
+});
+
 // ID check. Until the verification partner (Persona) is connected, production refuses instead of trusting typed-in details.
 accounts.post('/me/verify', requireUser, (req, res) => {
   const u = req.user, b = req.body || {};

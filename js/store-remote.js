@@ -172,7 +172,8 @@
       if (r && action === 'remove') { if (r.kind === 'slip') mem.removed[r.target] = true; else mem.removed['msg:' + r.target] = true; }
       after(api('/api/admin/reports/' + encodeURIComponent(id), { action }).then((x) => { if (x.result) emit('cng:toast', '@' + (r && (r.user || r.handle)) + ': ' + x.result); }));
     },
-    markSeen() { mem.seenAt = Date.now(); api('/api/me/seen', {}).catch(() => {}); }
+    markSeen() { mem.seenAt = Date.now(); api('/api/me/seen', {}).catch(() => {}); },
+    async becomeBettor() { const r = await api('/api/me/become-bettor', { terms: true }); mem.me = r.me; await refresh(true); }
   };
   const pinNext = {};
 

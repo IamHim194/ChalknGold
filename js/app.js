@@ -187,7 +187,7 @@
   function bettorPitch() {
     const u = me();
     if (u && u.role !== 'fan') return '';
-    return '<aside class="panel" style="display:flex;flex-direction:column;gap:10px"><h2 class="display" style="margin:0;font-size:18px">Post your slips, get paid</h2><p class="muted" style="margin:0;font-size:14px;line-height:1.5">Set your own monthly price. You keep 80% of every subscription and your record is public.</p><a class="btn btn-gold btn-sm" href="#/signup?role=bettor">Apply as a bettor</a></aside>';
+    return '<aside class="panel" style="display:flex;flex-direction:column;gap:10px"><h2 class="display" style="margin:0;font-size:18px">Post your slips, get paid</h2><p class="muted" style="margin:0;font-size:14px;line-height:1.5">Set your own monthly price. You keep 80% of every subscription and your record is public.</p><a class="btn btn-gold btn-sm" href="' + (u ? '#/become-bettor' : '#/signup?role=bettor') + '">Apply as a bettor</a></aside>';
   }
 
   function viewFeed(tab) {
@@ -299,6 +299,24 @@
     return '<div class="row-card">' + I.lock(20, '#9AA3AE') + '<div style="flex:1;min-width:0"><div class="t">' + esc(U.sport(s.sport).label + ' ' + kindLabel(s).toLowerCase()) + ' · ' + esc(U.slipOdds(s)) + '</div><div class="s">' + esc(U.rel(s.postedAt)) + ' · ' + esc(U.startText(s)) + ' · Subscribers only</div></div>' + (b.verified ? '<a href="#/u/' + esc(b.handle) + '/subscribe" style="font-size:14px;font-weight:700;padding:12px 4px">Unlock</a>' : '') + '</div>';
   }
 
+  function viewBecomeBettor() {
+    const u = me();
+    if (u.role !== 'fan') return shell('', '<div class="page slim"><div class="panel empty"><h1 class="title">You’re already set</h1><p style="margin:0">' + (u.role === 'bettor' ? 'Your account is a bettor account.' : 'Admin accounts can’t post picks.') + '</p>' + (u.role === 'bettor' ? '<a class="btn btn-gold" href="#/post">Post a slip</a>' : '<a class="btn btn-gold" href="#/">Back home</a>') + '</div></div>');
+    const point = (t, d) => '<li style="display:flex;gap:12px;align-items:flex-start"><span class="gold" aria-hidden="true" style="font-weight:700">✓</span><div><div style="font-weight:600">' + t + '</div><div class="muted" style="font-size:14px;line-height:1.5">' + d + '</div></div></li>';
+    return shell('', '<div class="page slim r"><div class="panel" style="display:flex;flex-direction:column;gap:18px">' +
+      '<div><h1 class="title" style="margin:0 0 6px">Become a bettor</h1><p class="muted" style="margin:0">Post your slips, build a public record and get paid by subscribers.</p></div>' +
+      '<ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px">' +
+      point('Set your own monthly price', 'You keep 80% of every subscription.') +
+      point('Your record is public', 'Every graded slip counts toward your win rate. Free picks are open to everyone.') +
+      point('Verify your ID to get paid', 'Post free picks right away. Before you charge subscribers, you verify your ID and our team approves you.') +
+      point('Nothing else changes', 'Same login, and you keep following the bettors you follow now.') +
+      '</ul>' +
+      '<label class="check-row terms-row"><input type="checkbox" id="bb-t"><span>I’m old enough to bet in my state, and I agree to the <a href="#/legal/terms" target="_blank">Terms of Use</a> and <a href="#/legal/community" target="_blank">Community Rules</a>, including the rules for bettors.</span></label>' +
+      '<div id="bb-err" class="hint bad" role="alert"></div>' +
+      '<button class="btn btn-gold btn-block" data-act="become-bettor">Switch to a bettor account</button>' +
+      '<a class="btn btn-quiet btn-block" href="#/">Not now</a>' +
+      '</div></div>');
+  }
   function needLogin(back) { return '<div class="page slim"><div class="panel empty"><h1 class="title">Log in first</h1><p style="margin:0">You need a free account for this.</p><div style="display:flex;gap:8px"><a class="btn btn-gold" href="#/signup?next=' + encodeURIComponent(back) + '">Sign up free</a><a class="btn btn-line" href="#/login?next=' + encodeURIComponent(back) + '">Log in</a></div></div></div>'; }
 
   function viewSubscribe(handle) {
@@ -791,7 +809,8 @@
       else html = viewProfile(b, c);
     }
     else if (a === 'subscriptions') { html = viewSubscriptions(); title = 'Subscriptions · Chalk & Gold'; }
-    else if (a === 'signup') { if (me()) { go('#/'); return; } html = viewSignup(params); title = 'Sign up · Chalk & Gold'; }
+    else if (a === 'become-bettor') { if (!me()) { go('#/signup?role=bettor'); return; } html = viewBecomeBettor(); title = 'Become a bettor · Chalk & Gold'; }
+    else if (a === 'signup') { if (me()) { go(params.role === 'bettor' && me().role === 'fan' ? '#/become-bettor' : '#/'); return; } html = viewSignup(params); title = 'Sign up · Chalk & Gold'; }
     else if (a === 'forgot') { html = viewForgot(); title = 'Reset password · Chalk & Gold'; }
     else if (a === 'reset') { html = viewReset(params); title = 'New password · Chalk & Gold'; }
     else if (a === 'login') { if (me()) { go(params.next || '#/'); return; } html = viewLogin(params); title = 'Log in · Chalk & Gold'; }
@@ -1050,6 +1069,13 @@
     'admin-remove': (el) => { S.adminReport(el.dataset.id, 'remove'); U.toast('Removed'); rerender(); },
     'admin-strike': (el) => { const res = S.adminReport(el.dataset.id, 'strike', el.dataset.user); if (res) U.toast('@' + el.dataset.user + ': ' + res); rerender(); },
     'admin-dismiss': (el) => { S.adminReport(el.dataset.id, 'dismiss'); rerender(); },
+    'become-bettor': async (el) => {
+      const err = document.getElementById('bb-err');
+      if (!document.getElementById('bb-t').checked) { err.textContent = 'Please agree to the Terms to continue.'; return; }
+      el.disabled = true; err.textContent = '';
+      try { await S.becomeBettor(); U.toast('You’re a bettor now. Set up your profile.'); go('#/settings/profile'); }
+      catch (e) { err.textContent = e.message; el.disabled = false; }
+    },
     'admin-test-email': async (el) => {
       el.disabled = true;
       try {
