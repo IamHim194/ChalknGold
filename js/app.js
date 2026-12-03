@@ -373,7 +373,7 @@
       return '<div class="msg">' + (who ? U.avatar(who, 34) : U.userAvatar(m.user, 34)) + '<div style="min-width:0"><div class="who' + (host ? ' host' : '') + '">' + esc(m.user) + (host ? ' · Bettor' : '') + '<span style="font-weight:400;color:var(--muted)">' + U.clock(m.at) + '</span>' + (!host && member && !(u && m.user === u.username) ? '<button class="tiny" data-act="report" data-kind="message" data-target="' + esc(m.id) + '" data-handle="' + esc(b.handle) + '" data-user="' + esc(m.user) + '">Report</button>' : '') + '</div><div class="bubble' + (host ? ' host' : '') + '">' + esc(m.text) + '</div></div></div>';
     }).join('');
     const composer = member
-      ? '<div class="composer"><form data-form="chat" data-h="' + esc(b.handle) + '"><label class="sr" for="chat-in">Message</label><input id="chat-in" type="text" maxlength="400" autocomplete="off" placeholder="' + (owner ? 'Message your room' : 'Message ' + esc(b.handle) + '’s room') + '"><button class="send" aria-label="Send">' + I.send(20) + '</button></form>' + (owner ? '<label class="check-row" style="min-height:32px;font-size:13px"><input type="checkbox" id="chat-pin">Pin this message at the top for everyone</label>' : '') + '<div id="chat-err" class="hint bad" role="alert"></div></div>'
+      ? '<div class="composer">' + emojiPanel() + '<form data-form="chat" data-h="' + esc(b.handle) + '"><button type="button" class="emoji-btn" data-act="emoji-toggle" aria-label="Add emoji" aria-expanded="false" aria-controls="emoji-panel">😀</button><label class="sr" for="chat-in">Message</label><input id="chat-in" type="text" maxlength="400" autocomplete="off" placeholder="' + (owner ? 'Message your room' : 'Message ' + esc(b.handle) + '’s room') + '"><button class="send" aria-label="Send">' + I.send(20) + '</button></form>' + (owner ? '<label class="check-row" style="min-height:32px;font-size:13px"><input type="checkbox" id="chat-pin">Pin this message at the top for everyone</label>' : '') + '<div id="chat-err" class="hint bad" role="alert"></div></div>'
       : '';
     const lock = member ? '' : '<div class="lock-over"><div class="lock-box">' + I.lock(28, '#D4AF37') + '<h2 class="display" style="margin:0;font-size:22px">Join ' + esc(b.handle) + '’s Room</h2><p class="muted" style="margin:0;line-height:1.5">Subscribers chat with ' + esc(b.handle) + ', see pinned plays and react with the crew.</p>' + (b.verified ? '<a class="btn btn-gold btn-block glow" href="#/u/' + esc(b.handle) + '/subscribe">Subscribe · ' + U.money(b.price) + '/month</a>' : '') + '</div></div>';
     const tonight = S.allSlips().filter((s) => s.bettor === b.handle && s.result === 'pending')[0];
@@ -625,6 +625,18 @@
       '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Accounts</h2><div class="panel scroll-x"><table class="tbl"><thead><tr><th>User</th><th>State</th><th>Type</th><th>ID</th><th>Last pay location</th><th>Strikes</th><th>Status</th></tr></thead><tbody>' +
       st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.role) + '</td><td>' + (x.role === 'admin' ? '—' : esc(x.verify) + (x.idState ? ' (' + esc(x.idState) + ')' : '')) + '</td><td>' + (x.lastLoc ? esc(x.lastLoc.code) + ' · ' + U.rel(x.lastLoc.at) + (x.lastLoc.how === 'demo' ? ' (demo pick)' : '') : '—') + '</td><td>' + (x.strikes || 0) + '</td><td>' + (x.banned ? '<span class="badge lost">BANNED</span>' : '<span class="badge outline">Active</span>') + '</td></tr>').join('') + '</tbody></table></div></div>');
   }
+
+  // ---------- chat emoji picker ----------
+  const EMOJI = [
+    ['Reactions', '🔥 💯 😂 🤣 😎 🙌 👏 👀 😤 😱 😭 🥶 🤯 🫡 🙏 💪 👍 👎 ❤️ 💀'],
+    ['Sports', '🏈 🏀 ⚾ 🏒 ⚽ 🥊 🥋 🎾 ⛳ 🏆 🥇 🏟️ 📣 ⏱️'],
+    ['Betting', '💰 💵 🤑 💸 📈 📉 🎯 🔒 🍀 🎲 ✅ ❌ 🐐 🚀 🧊 🪙']
+  ];
+  function emojiPanel() {
+    return '<div class="emoji-panel" id="emoji-panel" role="group" aria-label="Emoji" hidden>' + EMOJI.map(([name, list]) =>
+      '<div class="emoji-group"><div class="lab">' + name + '</div><div class="emoji-grid">' + list.split(' ').map((e) => '<button type="button" data-act="emoji-pick" data-v="' + e + '" aria-label="' + e + '">' + e + '</button>').join('') + '</div></div>').join('') + '</div>';
+  }
+  function emojiClose() { const p = document.getElementById('emoji-panel'), b = document.querySelector('.emoji-btn'); if (p) p.hidden = true; if (b) b.setAttribute('aria-expanded', 'false'); }
 
   // ---------- real payments (server/) ----------
   async function realCheckout(el, h) {
@@ -901,6 +913,14 @@
       try { const r = await API.call('/api/fan/portal', {}); location.href = r.url; }
       catch (x) { el.disabled = false; U.toast(x.status === 400 ? 'No paid subscriptions yet.' : x.message); }
     },
+    'emoji-toggle': (el) => { const p = document.getElementById('emoji-panel'); p.hidden = !p.hidden; el.setAttribute('aria-expanded', String(!p.hidden)); if (!p.hidden) { const f = p.querySelector('button'); if (f) f.focus(); } },
+    'emoji-pick': (el) => {
+      const inp = document.getElementById('chat-in'); if (!inp) return;
+      const v = el.dataset.v, a = inp.selectionStart != null ? inp.selectionStart : inp.value.length, z = inp.selectionEnd != null ? inp.selectionEnd : a;
+      if (inp.value.length + v.length > inp.maxLength) { U.toast('Message is too long'); return; }
+      inp.value = inp.value.slice(0, a) + v + inp.value.slice(z);
+      inp.focus(); inp.setSelectionRange(a + v.length, a + v.length);
+    },
     'legal-jump': (el) => { const t = document.getElementById(el.dataset.v); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
     'reset-yes': async () => { await S.reset(); Object.assign(ui, { post: null, verify: null, price: null, edit: null, signup: { role: 'fan' } }); U.toast('Demo data reset'); go('#/'); },
     'close-modal': () => { U.closeModal(); if (ui.tailDirty) { ui.tailDirty = false; rerender(); } },
@@ -1007,7 +1027,7 @@
     if (el.disabled) return;
     const fn = actions[el.dataset.act]; if (fn) { e.preventDefault(); fn(el); }
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMenus(); const r = document.getElementById('q-results'); if (r) r.innerHTML = ''; } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMenus(); emojiClose(); const r = document.getElementById('q-results'); if (r) r.innerHTML = ''; } });
 
   document.addEventListener('input', async (e) => {
     const el = e.target, k = el.dataset.input; if (!k) return;
