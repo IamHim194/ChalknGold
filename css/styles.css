@@ -275,7 +275,7 @@ textarea.input { height: auto; min-height: 96px; padding: 12px 14px; resize: ver
 @media (min-width: 761px) {
   .auth { align-items: flex-start; }
   .auth-hero { position: sticky; top: 0; height: 100vh; border-right: none; align-items: center; text-align: center; gap: 0; padding: 48px 40px;
-    background: radial-gradient(520px 360px at 50% 46%, rgba(212,175,55,.10) 0%, rgba(212,175,55,0) 70%), radial-gradient(1200px 500px at 0% 0%, #15130B 0%, #000 60%); }
+    --glow-x: 50%; --glow-y: 44%; --glow-w: 560px; --glow-h: 380px; }
   .auth-hero > a { display: inline-flex; justify-content: center; }
   .auth-hero .logo { font-size: clamp(26px, 4.1vw, 62px); justify-content: center; flex-wrap: nowrap; white-space: nowrap; }
   .auth-hero .est { display: flex; align-items: center; gap: 14px; margin: 22px 0 26px; letter-spacing: 6px; }
@@ -285,6 +285,26 @@ textarea.input { height: auto; min-height: 96px; padding: 12px 14px; resize: ver
   .auth-form { min-height: 100vh; border-left: 1px solid var(--gold); }
 }
 @media (max-width: 760px) { .auth-hero { padding: 32px 20px; border-right: none; border-bottom: 1px solid var(--gold); flex-basis: 100%; } .auth-hero .logo { font-size: 32px; } .auth-hero p { font-size: 17px; } }
+
+/* Breathing gold glow behind the sign-up logo: brightens, fades, comes back (first impression). */
+.auth-hero { position: relative; isolation: isolate; }
+@media (max-width: 760px) { .auth-hero { --glow-x: 30%; --glow-y: 30%; --glow-w: 420px; --glow-h: 260px; } }
+.auth-hero::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(var(--glow-w, 560px) var(--glow-h, 380px) at var(--glow-x, 50%) var(--glow-y, 44%), rgba(212,175,55,.20) 0%, rgba(212,175,55,.07) 38%, rgba(212,175,55,0) 70%);
+  opacity: .45; transform-origin: var(--glow-x, 50%) var(--glow-y, 44%);
+  animation: cng-breathe 4.5s ease-in-out infinite;
+}
+.auth-hero .logo { animation: cng-shine 4.5s ease-in-out infinite; }
+@keyframes cng-breathe { 0%, 100% { opacity: .35; transform: scale(.94); } 50% { opacity: 1; transform: scale(1.06); } }
+@keyframes cng-shine {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(212,175,55,0)); }
+  50% { filter: drop-shadow(0 0 14px rgba(212,175,55,.38)) drop-shadow(0 0 2px rgba(255,226,140,.25)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-hero::before { animation: none; opacity: .8; transform: none; }
+  .auth-hero .logo { animation: none; }
+}
 
 /* Steps */
 .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
