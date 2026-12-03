@@ -46,8 +46,15 @@ app.use((req, res, next) => {
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   // Cross-site request protection: a browser POST must come from our own site.
-  const self = `${req.protocol}://${req.get('host')}`; // the site served by this server is always allowed
-  if (req.method === 'POST' && origin && origin !== config.appUrl && origin !== config.apiUrl && origin !== self) return res.status(403).json({ error: 'Not allowed from this site.' });
+  // The site served by this server is always allowed (compare host names, so proxies can't trip it up).
+  let originHost = '';
+  try { originHost = origin ? new URL(origin).host : ''; } catch { /* bad Origin header */ }
+  const myHosts = [req.get('x-forwarded-host'), req.get('host')].filter(Boolean);
+  const sameSite = originHost && myHosts.includes(originHost);
+  if (req.method === 'POST' && origin && origin !== config.appUrl && origin !== config.apiUrl && !sameSite) {
+    console.warn(`Blocked POST from ${origin} (APP_URL is ${config.appUrl}, host ${myHosts.join(', ')})`);
+    return res.status(403).json({ error: 'Not allowed from this site.' });
+  }
   next();
 });
 
@@ -55,7 +62,7 @@ app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next
 app.use('/api', content); // has its own larger body limit for photos, so it runs before the default parser
 app.use(express.json({ limit: '20kb' }));
 
-app.get('/api/health', (req, res) => res.json({ ok: true, mode: /_live_/.test(config.stripeKey) ? 'live' : 'test' }));
+app.get('/api/health', (req, res) => res.json({ ok: true, mode: /_live_/.test(config.stripeKey) ? 'live' : 'test', version: (process.env.RAILWAY_GIT_COMMIT_SHA || 'local').slice(0, 7), appUrlOk: /^https:\/\/[^/]+$/.test(config.appUrl) || !config.production }));
 app.use('/api', accounts);
 app.use('/api/bettor', bettors);
 app.use('/api/fan', fans);
