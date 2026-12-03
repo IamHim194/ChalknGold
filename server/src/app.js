@@ -46,7 +46,8 @@ app.use((req, res, next) => {
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   // Cross-site request protection: a browser POST must come from our own site.
-  if (req.method === 'POST' && origin && origin !== config.appUrl && origin !== config.apiUrl) return res.status(403).json({ error: 'Not allowed from this site.' });
+  const self = `${req.protocol}://${req.get('host')}`; // the site served by this server is always allowed
+  if (req.method === 'POST' && origin && origin !== config.appUrl && origin !== config.apiUrl && origin !== self) return res.status(403).json({ error: 'Not allowed from this site.' });
   next();
 });
 
