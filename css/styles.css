@@ -271,6 +271,12 @@ textarea.input { height: auto; min-height: 96px; padding: 12px 14px; resize: ver
 .fine { color: var(--muted); font-size: 12px; line-height: 1.5; text-align: center; margin: 0; }
 .demo-box { border: 1px dashed var(--gold-dim); border-radius: 12px; padding: 12px 14px; font-size: 13px; color: var(--ink-2); line-height: 1.6; }
 .demo-box button { background: none; border: none; color: var(--gold); font-weight: 700; padding: 4px 2px; font-size: 13px; }
+/* Desktop: the brand panel stays centered in the window while a long form (sign up) scrolls beside it. */
+@media (min-width: 761px) {
+  .auth { align-items: flex-start; }
+  .auth-hero { position: sticky; top: 0; height: 100vh; border-right: none; }
+  .auth-form { min-height: 100vh; border-left: 1px solid var(--gold); }
+}
 @media (max-width: 760px) { .auth-hero { padding: 32px 20px; border-right: none; border-bottom: 1px solid var(--gold); flex-basis: 100%; } .auth-hero .logo { font-size: 32px; } .auth-hero p { font-size: 17px; } }
 
 /* Steps */
