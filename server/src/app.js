@@ -31,7 +31,8 @@ app.use('/webhooks', webhooks);
 const site = new URL('../../', import.meta.url).pathname;
 // Served by this server = the live site (the GitHub/preview copy keeps js/config.js in demo mode).
 app.get('/js/config.js', (req, res) => res.type('application/javascript').set('Cache-Control', 'no-cache').send("window.CNG_CONFIG = { apiBase: '', live: true };\n"));
-for (const dir of ['css', 'js', 'brand']) app.use('/' + dir, express.static(site + dir, { maxAge: 0 }) // browsers re-check each time (cheap with ETags), so updates show right away);
+// maxAge 0: browsers re-check each time (cheap with ETags), so updates show right away.
+for (const dir of ['css', 'js', 'brand']) app.use('/' + dir, express.static(site + dir, { maxAge: 0 }));
 app.get('/', (req, res) => res.set('Cache-Control', 'no-cache').sendFile(site + 'index.html'));
 
 // During development the site may run on another port (APP_URL); allow only that origin, with cookies.
