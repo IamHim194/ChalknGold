@@ -171,11 +171,19 @@
     changePrice(handle, to, mode, message) {
       const s = load(); const b = S.bettor(handle); const from = b.price;
       S.updateProfile(handle, { price: to });
-      if (mode === 'all') {
-        const effective = Date.now() + 7 * D;
-        s.priceNotices[handle] = { from, to, effective, message, at: Date.now() };
-        Object.keys(s.subs).forEach((un) => { const r = s.subs[un][handle]; if (r && r.status === 'active') { r.newPrice = to; r.newPriceFrom = Math.max(effective, r.renews); } });
-      }
+      // Same rules as the server, decided per subscriber by what each one pays:
+      // paying more than the new price -> lower price at their next renewal, no wait;
+      // paying less and mode 'all' -> 7 days' notice, then their first renewal after that.
+      const now = Date.now(), effective = now + 7 * D;
+      let raised = 0;
+      Object.keys(s.subs).forEach((un) => {
+        const r = s.subs[un][handle]; if (!r || r.status !== 'active') return;
+        if (r.price > to) { r.newPrice = to; r.newPriceFrom = r.renews; r.newPriceDrop = true; }
+        else if (r.price < to && mode === 'all') { let d = r.renews; while (d < effective) d += 30 * D; r.newPrice = to; r.newPriceFrom = d; delete r.newPriceDrop; raised++; }
+        else { delete r.newPrice; delete r.newPriceFrom; delete r.newPriceDrop; }
+      });
+      if (to < from || raised) s.priceNotices[handle] = { from, to, effective: to < from ? now : effective, message, drop: to < from, at: now };
+      else delete s.priceNotices[handle];
       save();
     },
 

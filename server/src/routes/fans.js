@@ -31,7 +31,7 @@ function eligibility(user) {
 fans.post('/checkout', requireUser, async (req, res) => {
   const handle = String(req.body?.handle || '');
   const b = db().bettors[handle];
-  if (!b || b.closed || !(b.newSubscriberPriceId || b.priceId)) return res.status(404).json({ error: 'That bettor is not taking subscribers.' });
+  if (!b || b.closed || !b.priceId) return res.status(404).json({ error: 'That bettor is not taking subscribers.' });
   if (!b.transfersActive) return res.status(409).json({ error: `${handle} hasn't finished payout setup yet.` });
   if (req.user.username === handle) return res.status(400).json({ error: "You can't subscribe to yourself." });
   const blocked = eligibility(req.user);
@@ -42,7 +42,7 @@ fans.post('/checkout', requireUser, async (req, res) => {
   // Spending limit from the Responsible Gaming page
   if (req.user.monthlyLimit) {
     const spend = Object.values(db().subscriptions).filter((s) => s.username === req.user.username && LIVE.includes(s.status)).reduce((t, s) => t + (s.amount || 0), 0);
-    if (spend + (b.newSubscriberPrice || b.price) * 100 > req.user.monthlyLimit * 100) return res.status(403).json({ error: 'This would go over your monthly limit.' });
+    if (spend + b.price * 100 > req.user.monthlyLimit * 100) return res.status(403).json({ error: 'This would go over your monthly limit.' });
   }
 
   const customer = await ensureCustomer(req.user);
@@ -50,7 +50,7 @@ fans.post('/checkout', requireUser, async (req, res) => {
     mode: 'subscription',
     customer,
     customer_update: { address: 'auto', name: 'auto' }, // Stripe Tax needs the billing address
-    line_items: [{ price: b.newSubscriberPriceId || b.priceId, quantity: 1 }],
+    line_items: [{ price: b.priceId, quantity: 1 }],
     subscription_data: {
       application_fee_percent: config.feePercent, // we keep 20%, the bettor gets the rest
       transfer_data: { destination: b.accountId },  // destination charge: Chalk & Gold is the seller of record

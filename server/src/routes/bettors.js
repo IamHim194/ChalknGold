@@ -4,6 +4,8 @@ import { stripe } from '../stripe.js';
 import { config } from '../config.js';
 import { db, save, flag } from '../db.js';
 import { requireUser } from '../auth.js';
+import { sendMail, esc } from '../mailer.js';
+import { checkText } from '../moderation.js';
 
 export const bettors = Router();
 
@@ -75,11 +77,65 @@ bettors.post('/dashboard', requireUser, async (req, res) => {
 });
 
 // Set or change the monthly price (whole dollars, $5–$100).
-// New subscribers pay the new price right away. Existing subscribers get 7 days' notice, then it applies at their next renewal.
+// - New subscribers always pay the new price right away.
+// - Price DROP: every current subscriber gets the lower price at their next renewal, no waiting, and an email.
+// - Price RISE, mode 'all': current subscribers get an email and 7 days' notice; the new price starts at
+//   their first renewal after the notice ends. They can cancel before then.
+// - Price RISE, mode 'keep' (default): current subscribers keep their old price.
+// Stripe Prices can't be edited, so each change creates a new Price. Archived prices keep billing existing subscriptions.
+const LIVE = ['active', 'trialing', 'past_due'];
+const DAY = 864e5;
+const fmtDay = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' });
+const addMonth = (ms) => { const d = new Date(ms); d.setUTCMonth(d.getUTCMonth() + 1); return d.getTime(); };
+const liveSubs = (handle) => Object.values(db().subscriptions).filter((s) => s.handle === handle && LIVE.includes(s.status) && !s.cancelAtPeriodEnd);
+
+// The renewal on which a subscriber first pays the new price.
+export function firstNewRenewal(sub, effectiveAt) {
+  let d = sub.currentPeriodEnd || Date.now();
+  while (d < effectiveAt) d = addMonth(d);
+  return d;
+}
+
+// One email to one subscriber. `from` is what THEY pay today, which can differ from the bettor's list price.
+async function notifySubscriber(b, s, to, effectiveAt, message) {
+  const user = db().users[s.username];
+  if (!user || !user.email) return 0;
+  const from = Math.round((s.amount || 0) / 100);
+  const drop = to < from;
+  const when = fmtDay(firstNewRenewal(s, effectiveAt));
+  const subject = drop ? `Good news: ${b.handle} lowered their price to $${to}/month` : `${b.handle} is changing their price to $${to}/month`;
+  const lines = [
+    `Hi ${user.username},`,
+    drop
+      ? `${b.handle} lowered their monthly price from $${from} to $${to}. You'll pay $${to} starting with your renewal on ${when}. You don't need to do anything.`
+      : `${b.handle} is raising their monthly price from $${from} to $${to}. You'll keep paying $${from} until your renewal on ${when}. After that it's $${to} a month.`,
+    message ? `Message from ${b.handle}: "${message}"` : '',
+    drop ? '' : `Don't want the new price? Cancel any time before ${when} at ${config.appUrl}/#/subscriptions and you won't be charged again. You keep access until the end of the month you already paid for.`,
+    'Chalk & Gold',
+  ].filter(Boolean);
+  try {
+    await sendMail({ to: user.email, subject, text: lines.join('\n\n'), html: lines.map((l) => `<p>${esc(l)}</p>`).join('') });
+    return 1;
+  } catch (e) { flag('email_failed', { to: user.username, subject, error: e.message }); return 0; }
+}
+
+// Switch one subscription to another price with no mid-month charge or credit; it bills at the next renewal.
+async function moveSub(s, priceId, dollars) {
+  const sub = await stripe.subscriptions.retrieve(s.id);
+  const item = sub.items.data[0];
+  if (item.price.id !== priceId) {
+    await stripe.subscriptions.update(s.id, { items: [{ id: item.id, price: priceId }], proration_behavior: 'none' }, { idempotencyKey: `price-move-${s.id}-${priceId}` });
+  }
+  s.priceId = priceId; s.amount = dollars * 100; save();
+}
+
 bettors.post('/price', requireUser, async (req, res) => {
   const b = bettorFor(req.user);
   const dollars = Number(req.body?.price);
+  const mode = req.body?.mode === 'all' ? 'all' : 'keep';
+  const message = String(req.body?.message || '').trim().slice(0, 200);
   if (!Number.isInteger(dollars) || dollars < 5 || dollars > 100) return res.status(400).json({ error: 'Price must be a whole dollar amount from $5 to $100.' });
+  if (message && !checkText(message).ok) return res.status(400).json({ error: 'That message has words that aren’t allowed here.' });
   if (dollars === b.price) return res.json({ price: b.price });
 
   if (!b.productId) {
@@ -102,33 +158,32 @@ bettors.post('/price', requireUser, async (req, res) => {
   });
   await stripe.products.update(b.productId, { default_price: price.id });
 
-  const hasSubscribers = Object.values(db().subscriptions).some((s) => s.handle === b.handle && ['active', 'trialing', 'past_due'].includes(s.status));
-  if (!b.priceId || !hasSubscribers) { b.priceId = price.id; b.price = dollars; delete b.pendingPrice; }
-  else {
-    b.pendingPrice = { priceId: price.id, price: dollars, effectiveAt: Date.now() + config.priceNoticeDays * 864e5 };
-    b.newSubscriberPriceId = price.id; b.newSubscriberPrice = dollars;
-    // TODO: email current subscribers about the change (the site already shows an in-app notice).
-  }
+  const oldPriceId = b.priceId;
+  const superseded = b.pendingPrice && b.pendingPrice.priceId !== oldPriceId ? b.pendingPrice.priceId : null;
+  b.priceId = price.id; b.price = dollars; delete b.pendingPrice; // new subscribers pay the new price now
+  // Decide per subscriber, by what each one pays today.
+  const subs = liveSubs(b.handle);
+  const lower = subs.filter((s) => s.amount > dollars * 100);                       // a drop for them: apply now
+  const higher = mode === 'all' ? subs.filter((s) => s.amount < dollars * 100) : []; // a raise for them: 7 days' notice
+  const noticeEnds = Date.now() + config.priceNoticeDays * DAY;
+  if (higher.length) b.pendingPrice = { priceId: price.id, price: dollars, effectiveAt: noticeEnds, message };
   save();
-  res.json({ price: b.price, pendingPrice: b.pendingPrice || null });
+  // Archive replaced prices so no new checkout can use them. Subscriptions already on them keep billing.
+  for (const id of [oldPriceId, superseded]) if (id && id !== price.id) await stripe.prices.update(id, { active: false });
+  let notified = 0;
+  for (const s of higher) notified += await notifySubscriber(b, s, dollars, noticeEnds, message);
+  for (const s of lower) { notified += await notifySubscriber(b, s, dollars, Date.now(), message); await moveSub(s, price.id, dollars); }
+  res.json({ price: b.price, pendingPrice: b.pendingPrice || null, notified, lowered: lower.length, noticeSent: higher.length });
 });
 
-// Moves existing subscribers onto a pending price once the notice period is over.
-// proration_behavior 'none' = no mid-month charge; the new price starts at each subscriber's next renewal.
+// Hourly: once a raise's notice period is over, move the subscribers who were told about it.
+// Only subscribers paying LESS than the new price move; anyone paying the same or more is left alone.
 export async function applyDuePriceChanges() {
   for (const b of Object.values(db().bettors)) {
-    if (!b.pendingPrice || b.pendingPrice.effectiveAt > Date.now()) continue;
-    for (const s of Object.values(db().subscriptions)) {
-      if (s.handle !== b.handle || !['active', 'trialing', 'past_due'].includes(s.status)) continue;
-      const sub = await stripe.subscriptions.retrieve(s.id);
-      const item = sub.items.data[0];
-      if (item.price.id === b.pendingPrice.priceId) continue;
-      await stripe.subscriptions.update(s.id, { items: [{ id: item.id, price: b.pendingPrice.priceId }], proration_behavior: 'none' });
-    }
-    const old = b.priceId;
-    b.priceId = b.pendingPrice.priceId; b.price = b.pendingPrice.price; delete b.pendingPrice; delete b.newSubscriberPriceId; delete b.newSubscriberPrice;
-    save();
-    if (old) await stripe.prices.update(old, { active: false });
+    const pend = b.pendingPrice;
+    if (!pend || pend.effectiveAt > Date.now()) continue;
+    for (const s of liveSubs(b.handle)) if (s.amount < pend.price * 100) await moveSub(s, pend.priceId, pend.price);
+    delete b.pendingPrice; save();
   }
 }
 

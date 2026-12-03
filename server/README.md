@@ -52,12 +52,26 @@ All `/api/*` calls need a logged-in user. Until the real login service exists, d
 | `POST /api/bettor/connect` | bettor | Creates the Stripe account (once) and returns an onboarding link |
 | `GET /api/bettor/status` | bettor | Can they take subscribers yet? |
 | `POST /api/bettor/dashboard` | bettor | Link to their Stripe Express dashboard (earnings, payouts, bank) |
-| `POST /api/bettor/price` `{price}` | bettor | Sets/changes the monthly price. Existing subscribers move after 7 days' notice, at their next renewal |
+| `POST /api/bettor/price` `{price, mode, message}` | bettor | Sets/changes the monthly price (see "Price changes" below) |
 | `POST /api/bettor/close` | bettor | Leaves: cancels all subscriptions and refunds unused days (pulls back transfer + fee proportionally) |
 | `POST /api/fan/checkout` `{handle}` | fan | Checks ID, location, limits, duplicates; returns a Stripe Checkout link |
 | `POST /api/fan/portal` | fan | Stripe Customer Portal link |
 | `GET /api/fan/subscriptions` | fan | The fan's subscriptions (kept in sync by webhooks) |
 | `POST /api/dev/checks` | dev only | Pretends the ID + location vendors approved the user |
+
+## Price changes
+
+Stripe prices can't be edited, so every change creates a new Price and archives the old one. Subscriptions already on an archived price keep billing normally. New subscribers always pay the new price right away. For current subscribers it depends on what each one pays today:
+
+| Change for that subscriber | What happens |
+|---|---|
+| **Lower** than they pay | They move to the lower price now, billed from their next renewal. No waiting. They get a "good news" email. |
+| **Higher**, bettor chose "Keep their current price" (`mode: 'keep'`) | Nothing. They keep their price. No email. |
+| **Higher**, bettor chose "Change it for everyone" (`mode: 'all'`) | Email right away with their own date, the bettor's message and a cancel link. After 7 days the hourly job moves them; the new price starts at their first renewal after that. |
+
+Moves use `proration_behavior: 'none'`, so there is never a surprise mid-month charge or credit. The bettor's message (up to 200 characters) goes through the same word filter as chat.
+
+**Email:** with `SMTP_*` set in `.env` emails really send (Google Workspace works: see `.env.example`). Without it, they're saved to `data/outbox.json` so nothing goes out by accident while testing.
 
 ## Before going live
 

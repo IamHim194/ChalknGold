@@ -1,0 +1,21 @@
+// Sends account emails. With SMTP settings in .env it really sends (Google Workspace, or any email service).
+// Without them (development), emails are saved to data/outbox.json and printed, so nothing goes out by accident.
+import nodemailer from 'nodemailer';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+
+const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
+const FROM = process.env.MAIL_FROM || 'Chalk & Gold <support@chalkngold.com>';
+const transport = SMTP_HOST ? nodemailer.createTransport({ host: SMTP_HOST, port: Number(SMTP_PORT || 587), secure: Number(SMTP_PORT) === 465, auth: SMTP_USER ? { user: SMTP_USER, pass: SMTP_PASS } : undefined }) : null;
+const OUTBOX = new URL('../data/outbox.json', import.meta.url);
+
+export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export async function sendMail({ to, subject, text, html }) {
+  if (transport) return transport.sendMail({ from: FROM, to, subject, text, html });
+  const dir = new URL('../data/', import.meta.url); if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+  const box = existsSync(OUTBOX) ? JSON.parse(readFileSync(OUTBOX, 'utf8')) : [];
+  box.push({ to, subject, text, at: Date.now() }); writeFileSync(OUTBOX, JSON.stringify(box, null, 2));
+  if (process.env.NODE_ENV !== 'test') console.log(`[outbox] to ${to}: ${subject}`);
+  return { saved: true };
+}
+export const readOutbox = () => (existsSync(OUTBOX) ? JSON.parse(readFileSync(OUTBOX, 'utf8')) : []);

@@ -88,7 +88,7 @@
     const u = me(); if (!u) return [];
     const subs = S.mySubs(); const out = [];
     S.allSlips().forEach((sl) => { if (subs[sl.bettor] && subs[sl.bettor].status === 'active' && Date.now() - sl.postedAt < 24 * 3600e3) out.push({ at: sl.postedAt, html: '<b>' + esc(sl.bettor) + '</b> posted a ' + esc(U.sport(sl.sport).label) + ' ' + esc(kindLabel(sl).toLowerCase()), href: '#/u/' + sl.bettor }); });
-    Object.keys(S.state.priceNotices).forEach((h) => { const n = S.state.priceNotices[h]; if (subs[h] && subs[h].status === 'active') out.push({ at: n.at, html: '<b>' + esc(h) + '</b> is changing their price to ' + U.money(n.to) + '/month', href: '#/subscriptions' }); });
+    Object.keys(S.state.priceNotices).forEach((h) => { const n = S.state.priceNotices[h]; if (subs[h] && subs[h].status === 'active') out.push({ at: n.at, html: '<b>' + esc(h) + '</b> ' + (n.drop ? 'lowered their price to ' : 'is changing their price to ') + U.money(n.to) + '/month', href: '#/subscriptions' }); });
     if (u.role === 'bettor' && u.verify === 'verified' && S.state.verifiedAt) out.push({ at: S.state.verifiedAt, html: 'Your ID is verified. You can now charge subscribers.', href: '#/post' });
     return out.sort((a, b) => b.at - a.at).slice(0, 8);
   }
@@ -337,7 +337,7 @@
       const b = S.bettor(h), rec = subs[h], r = recordOf(b);
       const active = rec.status === 'active';
       const expired = !active && rec.renews <= Date.now();
-      const notice = active && rec.newPrice ? '<div class="banner" style="font-size:13px">' + esc(h) + ' changed their price to ' + U.money(rec.newPrice) + '/month starting ' + U.day(rec.newPriceFrom) + '.' + (S.state.priceNotices[h] && S.state.priceNotices[h].message ? ' “' + esc(S.state.priceNotices[h].message) + '”' : '') + '</div>' : '';
+      const notice = active && rec.newPrice ? '<div class="banner" style="font-size:13px">' + esc(h) + (rec.newPriceDrop ? ' lowered their price to ' : ' changed their price to ') + U.money(rec.newPrice) + '/month starting ' + U.day(rec.newPriceFrom) + '.' + (S.state.priceNotices[h] && S.state.priceNotices[h].message ? ' “' + esc(S.state.priceNotices[h].message) + '”' : '') + '</div>' : '';
       return '<article class="card" style="padding:20px;gap:16px"><div class="card-head">' + U.avatar(b, 52) + '<div class="who"><div style="font-weight:700;font-size:18px">' + esc(b.handle) + '</div><div class="muted" style="font-size:13px">' + b.sports.map((s) => esc(U.sport(s).label)).join(' · ') + ' · ' + r.rate + '% win rate</div></div><div style="text-align:right"><div class="display gold" style="font-weight:700;font-size:20px">' + U.money(rec.price) + '</div><div class="muted" style="font-size:12px">/month</div></div></div>' + notice +
         (active ? '<div style="color:var(--ink-2);font-size:14px">Renews ' + U.day(rec.renews) + '</div><div style="display:flex;gap:8px"><a class="btn btn-line btn-sm" style="flex:1" href="#/u/' + esc(h) + '">View slips</a><button class="btn btn-quiet btn-sm" style="flex:1" data-act="ask-cancel" data-h="' + esc(h) + '">Unsubscribe</button></div>'
           : '<div style="color:var(--lost);font-size:14px;font-weight:600">' + (expired ? 'Ended ' + U.day(rec.renews) : 'Canceled · access until ' + U.day(rec.renews)) + '</div><button class="btn btn-gold btn-sm" data-act="resub" data-h="' + esc(h) + '">Resubscribe</button>') + '</article>';
@@ -502,13 +502,15 @@
     const p = ui.price && ui.price.h === b.handle ? ui.price : (ui.price = { h: b.handle, price: b.price, mode: 'keep', msg: '' });
     const fee = (p.price * 0.2).toFixed(2), keep = (p.price * 0.8).toFixed(2);
     const subsN = b.subs || 0;
-    const opt = (v, t, s) => '<button type="button" class="option" role="radio" aria-checked="' + (p.mode === v) + '" data-act="price-mode" data-v="' + v + '"><span class="radio"><i></i></span><span><span class="t">' + t + '</span><br><span class="s">' + s + '</span></span></button>';
+    const drop = p.price < b.price;
+    const opt =(v, t, s) => '<button type="button" class="option" role="radio" aria-checked="' + (p.mode === v) + '" data-act="price-mode" data-v="' + v + '"><span class="radio"><i></i></span><span><span class="t">' + t + '</span><br><span class="s">' + s + '</span></span></button>';
     return shell('', '<div class="page slim r"><div class="page-head"><div><h1 class="title">Monthly price</h1><div class="subtitle">Current price ' + U.money(b.price) + '/month</div></div></div>' +
       '<div class="panel" style="display:flex;flex-direction:column;gap:16px;align-items:center"><div class="stepper"><button aria-label="Lower price" data-act="price-step" data-v="-1">−</button><div><div class="val" aria-live="polite">$' + p.price + '</div><div class="muted" style="text-align:center;font-size:13px">per month</div></div><button aria-label="Raise price" data-act="price-step" data-v="1">+</button></div>' +
       '<div class="pills" style="justify-content:center">' + [10, 15, 20, 25, 30].map((v) => '<button type="button" class="chip" aria-pressed="' + (v === p.price) + '" data-act="price-set" data-v="' + v + '">$' + v + '</button>').join('') + '</div><div class="muted" style="font-size:13px">Between $5 and $100</div></div>' +
       '<div class="panel" style="margin-top:16px;display:flex;flex-direction:column;gap:10px"><div class="kv"><span class="k">Fan pays</span><span>$' + p.price + '.00</span></div><div class="kv"><span class="k">Platform fee (20%)</span><span>−$' + fee + '</span></div><div class="rule gold"></div><div class="kv total"><span>You keep per subscriber</span><span class="gold">$' + keep + '</span></div></div>' +
-      '<div class="field" style="margin-top:20px"><span class="lab">Your ' + subsN.toLocaleString() + ' current subscribers</span><div role="radiogroup" style="display:flex;flex-direction:column;gap:8px">' + opt('keep', 'Keep their current price', 'Only new subscribers pay the new price. Best for keeping fans.') + opt('all', 'Change it for everyone', 'Current subscribers get a notice and the new price starts at their next renewal, at least 7 days from now.') + '</div></div>' +
-      (p.mode === 'all' ? '<div class="field" style="margin-top:16px"><label class="lab" for="pr-msg">Message to your subscribers · <span id="pr-count">' + p.msg.length + '</span>/200</label><textarea class="input" id="pr-msg" maxlength="200" data-input="price-msg" placeholder="Why the price is changing">' + esc(p.msg) + '</textarea></div>' : '') +
+      (drop ? '<div class="banner" style="margin-top:20px;font-size:14px">Lowering your price: all ' + subsN.toLocaleString() + ' current subscribers pay $' + p.price + ' starting at their next renewal, with no waiting. They’ll get an email with the good news.</div>' :
+      '<div class="field" style="margin-top:20px"><span class="lab">Your ' + subsN.toLocaleString() + ' current subscribers</span><div role="radiogroup" style="display:flex;flex-direction:column;gap:8px">' + opt('keep', 'Keep their current price', 'Only new subscribers pay the new price. Best for keeping fans.') + opt('all', 'Change it for everyone', 'Each subscriber gets an email and an in-app notice. The new price starts at their first renewal at least 7 days from now, and they can cancel before then.') + '</div></div>') +
+      (p.mode === 'all' || drop ? '<div class="field" style="margin-top:16px"><label class="lab" for="pr-msg">Message to your subscribers · <span id="pr-count">' + p.msg.length + '</span>/200</label><textarea class="input" id="pr-msg" maxlength="200" data-input="price-msg" placeholder="Why the price is changing">' + esc(p.msg) + '</textarea></div>' : '') +
       '<div class="hint bad" id="pr-err" role="alert" style="margin-top:8px"></div><button class="btn btn-gold btn-lg btn-block" style="margin-top:12px" data-act="price-save"' + (p.price === b.price ? ' disabled' : '') + '>' + (p.price === b.price ? 'No change' : 'Update price to $' + p.price + '/month') + '</button></div>');
   }
 
@@ -1008,11 +1010,12 @@
       const p = ui.price; const c = M.checkText(p.msg); if (!c.ok) { document.getElementById('pr-err').textContent = c.msg; return; }
       if (API.on()) {
         el.disabled = true;
-        try { await API.call('/api/bettor/price', { price: p.price }); }
+        try { await API.call('/api/bettor/price', { price: p.price, mode: p.mode, message: p.msg.trim() }); }
         catch (x) { el.disabled = false; document.getElementById('pr-err').textContent = x.message; return; }
       }
+      const drop = p.price < S.bettor(p.h).price;
       S.changePrice(p.h, p.price, p.mode, p.msg.trim()); ui.price = null;
-      U.toast(p.mode === 'all' ? 'Price updated. Subscribers were notified.' : 'Price updated for new subscribers'); go('#/u/' + p.h);
+      U.toast(drop ? 'Price lowered for everyone. Subscribers were emailed.' : p.mode === 'all' ? 'Price updated. Subscribers were emailed.' : 'Price updated for new subscribers'); go('#/u/' + p.h);
     },
     'verify-doc': (el) => { ui.verify.doc = el.dataset.v; rerender(); },
     'verify-back': () => { ui.verify.step--; rerender(); },
