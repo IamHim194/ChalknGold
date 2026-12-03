@@ -231,7 +231,25 @@
       u.strikes = (u.strikes || 0) + 1;
       if (u.strikes >= 3) u.banned = true;
       save(); return u.banned ? 'banned' : 'strike ' + u.strikes;
-    }
+    },
+    adminReport(id, action, user) {
+      const s = load(); const r = s.reports.find((x) => x.id === id); if (!r) return '';
+      let res = '';
+      if (action === 'remove') { if (r.kind === 'slip') S.removeSlip(r.target); else s.removed['msg:' + r.target] = true; r.status = 'removed'; }
+      else if (action === 'strike') { res = S.strike(user); r.status = 'actioned'; }
+      else r.status = 'dismissed';
+      save(); return res;
+    },
+    addPinEmoji(base, e) {
+      const s = load(); s.pinEmojis = s.pinEmojis || {};
+      const list = s.pinEmojis[base] = s.pinEmojis[base] || [];
+      if (list.indexOf(e) < 0) { if (list.length >= 8) return false; list.push(e); }
+      save(); return true;
+    },
+    removePinEmoji(base, e) { const list = (load().pinEmojis || {})[base] || []; const i = list.indexOf(e); if (i >= 0) list.splice(i, 1); save(); }, // demo: you were the only one
+    markSeen() { load().seenAt = Date.now(); save(); },
+    refresh() { return Promise.resolve(); },
+    live: false
   };
 
   window.CNG_STORE = S;

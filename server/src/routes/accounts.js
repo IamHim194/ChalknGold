@@ -1,0 +1,164 @@
+// Accounts: sign up, log in, log out, email confirmation, password reset, and the few settings a user may change.
+import { Router } from 'express';
+import { config } from '../config.js';
+import { db, save, put, del, findUser } from '../db.js';
+import { hashPassword, checkPasswordHash, startSession, endSession, endAllSessions, requireUser, currentUser, makeToken, useToken, peekToken } from '../auth.js';
+import { checkUsername, checkPassword, ageFrom, stateByCode, minAge } from '../moderation.js';
+import { sendMail } from '../mailer.js';
+
+export const accounts = Router();
+const TERMS_VERSION = '2026-12-02';
+const EMAIL_RE = /^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$/;
+
+// What the browser is allowed to know about the logged-in user.
+export function publicMe(u) {
+  if (!u) return null;
+  const { username, email, role, birthday, state, verify, emailVerified, strikes, created, termsVersion, rg, books, lastLoc, idState, verifiedAt, seenAt } = u;
+  return { username, email, role, birthday, state, verify: verify || 'none', emailVerified: !!emailVerified, strikes: strikes || 0, banned: false, created, termsVersion, rg: rg || {}, books: books || [], lastLoc, idState, verifiedAt, seenAt };
+}
+
+// Break / self-exclusion message (same wording as the site).
+export function rgBlock(u) {
+  const r = u && u.rg; if (!r || !r.until || r.until <= Date.now()) return '';
+  const when = new Date(r.until).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return r.kind === 'exclude' ? `This account is self-excluded until ${when}. For help, call 1-800-GAMBLER.` : `You’re taking a break until ${when}. See you then.`;
+}
+
+// Login attempts: 5 wrong passwords locks that name for 3 minutes; 30 attempts from one address per 10 minutes.
+const ipHits = new Map();
+function ipLimited(ip) {
+  const now = Date.now(), h = (ipHits.get(ip) || []).filter((t) => t > now - 10 * 60e3);
+  h.push(now); ipHits.set(ip, h);
+  return h.length > 30;
+}
+
+function sendConfirmEmail(u) {
+  const token = makeToken('confirm', u.username, 48);
+  const link = `${config.apiUrl}/api/auth/confirm?token=${token}`;
+  return sendMail({ to: u.email, subject: 'Confirm your Chalk & Gold email',
+    text: `Hi ${u.username},\n\nConfirm your email so you can get receipts, price-change notices and password resets:\n${link}\n\nThis link works for 48 hours. If you didn't sign up, ignore this email.\n\nChalk & Gold`,
+  }).catch((e) => console.error('confirm email failed', e.message));
+}
+
+accounts.post('/auth/signup', async (req, res) => {
+  const b = req.body || {};
+  const username = String(b.username || '').trim(), email = String(b.email || '').trim(), password = String(b.password || '');
+  const role = b.role === 'bettor' ? 'bettor' : 'fan', state = String(b.state || ''), birthday = String(b.birthday || '');
+  if (!b.terms) return res.status(400).json({ error: 'Please agree to the Terms to continue.' });
+  const taken = (lower) => !!findUser(lower);
+  const nameCheck = checkUsername(username, taken);
+  if (!nameCheck.ok) return res.status(400).json({ error: nameCheck.msg || 'Choose a different username.' });
+  if (!EMAIL_RE.test(email) || email.length > 200) return res.status(400).json({ error: 'Enter a real email address.' });
+  if (!checkPassword(password, username).ok) return res.status(400).json({ error: 'Use 8+ characters with a letter and a number (not a common password).' });
+  if (!stateByCode(state)) return res.status(400).json({ error: 'Choose the state you live in.' });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthday) || ageFrom(birthday) < minAge(state)) return res.status(400).json({ error: `You must be ${minAge(state)}+ to join from there.` });
+
+  const passHash = await hashPassword(password);
+  // Check again after the await: another sign-up could have taken the name meanwhile. Nothing below awaits.
+  if (findUser(username)) return res.status(409).json({ error: 'That name is taken' });
+  if (findUser(email)) return res.status(409).json({ error: 'That email already has an account. Try logging in.' });
+  const u = { username, email, passHash, role, birthday, state, verify: 'none', emailVerified: false, strikes: 0, banned: false, created: Date.now(), termsVersion: TERMS_VERSION, termsAt: Date.now() };
+  db().users[username] = u;
+  if (role === 'bettor') db().profiles[username] = { bio: '', sports: [], price: 10 };
+  save();
+  startSession(res, u, req);
+  sendConfirmEmail(u);
+  res.json({ me: publicMe(u) });
+});
+
+accounts.post('/auth/login', async (req, res) => {
+  const name = String(req.body?.name || '').trim(), password = String(req.body?.password || '');
+  if (ipLimited(req.ip)) return res.status(429).json({ error: 'Too many tries. Wait a few minutes and try again.' });
+  const key = name.toLowerCase().slice(0, 200);
+  const f = db().fails[key] || { n: 0, until: 0 };
+  if (f.until > Date.now()) return res.status(429).json({ error: 'Too many tries. Wait a few minutes and try again.' });
+  const u = findUser(name);
+  const ok = await checkPasswordHash(password, u && u.passHash);
+  if (!ok) {
+    f.n += 1; if (f.n >= 5) { f.until = Date.now() + 3 * 60e3; f.n = 0; }
+    put('fails', key, f);
+    return res.status(401).json({ error: 'That username or password is wrong.' });
+  }
+  if (u.banned) return res.status(403).json({ error: 'This account has been suspended.' });
+  const rg = rgBlock(u); if (rg) return res.status(403).json({ error: rg });
+  if (db().fails[key]) del('fails', key);
+  startSession(res, u, req);
+  res.json({ me: publicMe(u) });
+});
+
+accounts.post('/auth/logout', (req, res) => { endSession(req, res); res.json({ ok: true }); });
+
+accounts.get('/auth/confirm', (req, res) => {
+  const u = useToken('confirm', req.query.token);
+  if (u) { u.emailVerified = true; save(); }
+  res.redirect(303, `${config.appUrl}/#/?email=${u ? 'confirmed' : 'expired'}`);
+});
+accounts.post('/auth/resend-confirm', requireUser, async (req, res) => {
+  if (!req.user.emailVerified) await sendConfirmEmail(req.user);
+  res.json({ ok: true });
+});
+
+// Always answers the same way, so nobody can use it to find out which emails have accounts.
+accounts.post('/auth/forgot', async (req, res) => {
+  const email = String(req.body?.email || '').trim();
+  if (ipLimited(req.ip)) return res.status(429).json({ error: 'Too many tries. Wait a few minutes and try again.' });
+  const u = EMAIL_RE.test(email) ? findUser(email) : null;
+  if (u && u.email.toLowerCase() === email.toLowerCase()) {
+    const token = makeToken('reset', u.username, 1);
+    await sendMail({ to: u.email, subject: 'Reset your Chalk & Gold password',
+      text: `Hi ${u.username},\n\nSomeone (hopefully you) asked to reset your password. Choose a new one here:\n${config.appUrl}/#/reset?token=${token}\n\nThis link works for 1 hour. If you didn't ask, ignore this email; your password stays the same.\n\nChalk & Gold`,
+    }).catch((e) => console.error('reset email failed', e.message));
+  }
+  res.json({ ok: true });
+});
+accounts.post('/auth/reset', async (req, res) => {
+  const password = String(req.body?.password || '');
+  const token = String(req.body?.token || '');
+  // Check the password first, so a weak one doesn't use up the link.
+  const who = peekToken('reset', token);
+  if (!who) return res.status(400).json({ error: 'This reset link has expired. Ask for a new one.' });
+  if (!checkPassword(password, who.username).ok) return res.status(400).json({ error: 'Use 8+ characters with a letter and a number (not a common password).' });
+  const passHash = await hashPassword(password);
+  const u = useToken('reset', token);
+  if (!u) return res.status(400).json({ error: 'This reset link has expired. Ask for a new one.' });
+  u.passHash = passHash; u.emailVerified = true; save();
+  endAllSessions(u.username);
+  if (u.banned || rgBlock(u)) return res.json({ ok: true, me: null });
+  startSession(res, u, req);
+  res.json({ me: publicMe(u) });
+});
+
+accounts.get('/me', (req, res) => res.json({ me: publicMe(currentUser(req)) }));
+
+// Settings a user may change themselves. Verification status, role and strikes are never accepted from the browser.
+accounts.post('/me', requireUser, (req, res) => {
+  const u = req.user, b = req.body || {};
+  if (Array.isArray(b.books)) u.books = b.books.filter((x) => typeof x === 'string' && x.length < 30).slice(0, 20);
+  if (b.state !== undefined) {
+    if (u.verify === 'verified') return res.status(400).json({ error: 'Your state comes from your verified ID. Contact support to change it.' });
+    if (!stateByCode(b.state)) return res.status(400).json({ error: 'Choose a state.' });
+    u.state = b.state;
+  }
+  if (b.lastLoc && stateByCode(b.lastLoc.code)) {
+    // Reported by the browser. Checkout also needs the location vendor's check before launch (see README).
+    u.lastLoc = { code: b.lastLoc.code, at: Date.now(), how: String(b.lastLoc.how || '').slice(0, 20) };
+    u.lastLocation = { state: b.lastLoc.code, at: Date.now() };
+  }
+  save();
+  res.json({ me: publicMe(u) });
+});
+accounts.post('/me/seen', requireUser, (req, res) => { req.user.seenAt = Date.now(); save(); res.json({ ok: true }); });
+
+// ID check. Until the verification partner (Persona) is connected, production refuses instead of trusting typed-in details.
+accounts.post('/me/verify', requireUser, (req, res) => {
+  const u = req.user, b = req.body || {};
+  if (config.production) return res.status(503).json({ error: 'ID checks open soon. We’ll email you when you can verify.' });
+  if (!stateByCode(b.idState)) return res.status(400).json({ error: 'Choose the state on your ID.' });
+  if (b.idState !== u.state) return res.status(400).json({ error: 'The state on your ID must match your account state.' });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.birthday || '')) || ageFrom(b.birthday) < minAge(b.idState)) return res.status(400).json({ error: `You must be ${minAge(b.idState)}+ in that state.` });
+  u.verify = u.role === 'bettor' ? 'pending' : 'verified';
+  u.idState = b.idState; u.birthday = b.birthday; u.idAt = Date.now();
+  if (u.verify === 'verified') { u.idVerified = true; }
+  save();
+  res.json({ me: publicMe(u) });
+});

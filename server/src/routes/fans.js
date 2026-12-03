@@ -5,6 +5,7 @@ import { stripe } from '../stripe.js';
 import { config } from '../config.js';
 import { db, save } from '../db.js';
 import { requireUser } from '../auth.js';
+import { rgLimit } from './content.js';
 
 export const fans = Router();
 
@@ -40,7 +41,7 @@ fans.post('/checkout', requireUser, async (req, res) => {
     return res.status(409).json({ error: `You're already subscribed to ${handle}.` });
   }
   // Spending limit from the Responsible Gaming page
-  if (req.user.monthlyLimit) {
+  if (rgLimit(req.user)) {
     const spend = Object.values(db().subscriptions).filter((s) => s.username === req.user.username && LIVE.includes(s.status)).reduce((t, s) => t + (s.amount || 0), 0);
     if (spend + b.price * 100 > req.user.monthlyLimit * 100) return res.status(403).json({ error: 'This would go over your monthly limit.' });
   }
@@ -72,6 +73,19 @@ fans.post('/checkout', requireUser, async (req, res) => {
     cancel_url: `${config.appUrl}/#/u/${encodeURIComponent(handle)}/subscribe`,
   });
   res.json({ url: session.url });
+});
+
+// Unsubscribe from the site: stops renewal, access lasts until the end of the paid month (per the Subscription Policy).
+fans.post('/cancel', requireUser, async (req, res) => {
+  const handle = String(req.body?.handle || '');
+  const subs = Object.values(db().subscriptions).filter((s) => s.username === req.user.username && s.handle === handle && LIVE.includes(s.status) && !s.cancelAtPeriodEnd);
+  if (!subs.length) return res.status(404).json({ error: `You don't have an active subscription to ${handle}.` });
+  for (const s of subs) {
+    await stripe.subscriptions.update(s.id, { cancel_at_period_end: true });
+    s.cancelAtPeriodEnd = true;
+  }
+  save();
+  res.json({ ok: true, accessUntil: Math.max(...subs.map((s) => s.currentPeriodEnd || 0)) });
 });
 
 // Stripe-hosted page where fans cancel, update their card, and see receipts.

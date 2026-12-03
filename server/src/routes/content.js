@@ -1,0 +1,276 @@
+// Everything people post and see: bettor profiles, slips, chat rooms, pinned messages, reactions, reports,
+// responsible-gaming tools and admin actions. The server decides who may see what: subscriber-only picks never
+// leave the server for someone who hasn't paid.
+import { Router } from 'express';
+import express from 'express';
+import { db, save, put, del, newId } from '../db.js';
+import { requireUser, requireAdmin, currentUser, endAllSessions, endSession } from '../auth.js';
+import { checkText } from '../moderation.js';
+import { publicMe } from './accounts.js';
+import { firstNewRenewal } from './bettors.js';
+import { stripe } from '../stripe.js';
+import { sendMail } from '../mailer.js';
+
+export const content = Router();
+const big = express.json({ limit: '1mb' }); // slips and profiles can carry one photo
+const small = express.json({ limit: '20kb' });
+content.use((req, res, next) => (req.path === '/slips' || req.path === '/profile' ? big : small)(req, res, next));
+const D = 864e5;
+const LIVE = ['active', 'trialing', 'past_due'];
+const SPORTS = ['nfl', 'nba', 'ufc', 'mlb', 'nhl', 'cfb', 'cbb', 'wnba', 'soccer', 'boxing', 'golf', 'tennis'];
+const PHOTO_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const bad = (res, msg, status = 400) => res.status(status).json({ error: msg });
+
+// ---------- who can see what ----------
+function subscribed(username, handle) {
+  if (!username) return false;
+  return Object.values(db().subscriptions).some((s) => s.username === username && s.handle === handle &&
+    (LIVE.includes(s.status) || (s.status === 'canceled' && s.currentPeriodEnd > Date.now())));
+}
+const isAdmin = (u) => !!u && u.role === 'admin';
+const member = (u, handle) => !!u && (u.username === handle || isAdmin(u) || subscribed(u.username, handle));
+const canSee = (u, slip) => slip.visibility === 'free' || slip.result !== 'pending' || member(u, slip.bettor);
+
+function reactCounts(viewer) {
+  const out = {};
+  for (const r of Object.values(db().reacts)) if (!viewer || r.username !== viewer.username) out[r.key] = (out[r.key] || 0) + 1;
+  return out;
+}
+
+function publicSlip(s, viewer, counts) {
+  const tailing = counts['tail:' + s.id] || 0;
+  if (canSee(viewer, s)) return { ...s, tailing };
+  // Locked: show that a slip exists (sport, odds, start time, number of picks) but not the picks themselves.
+  const { id, bettor, sport, kind, odds, stake, startsAt, postedAt, visibility, result } = s;
+  return { id, bettor, sport, kind, odds, stake, startsAt, postedAt, visibility, result, tailing, locked: true, legs: s.legs.map(() => ({})), note: '', photo: '' };
+}
+
+function liveBettors() {
+  const subsCount = {};
+  for (const s of Object.values(db().subscriptions)) if (LIVE.includes(s.status)) subsCount[s.handle] = (subsCount[s.handle] || 0) + 1;
+  return Object.values(db().users).filter((u) => u.role === 'bettor' && !u.banned && !(db().bettors[u.username] || {}).closed).map((u) => {
+    const p = db().profiles[u.username] || {}, pay = db().bettors[u.username] || {};
+    return { handle: u.username, initials: u.username.slice(0, 2).toUpperCase(), avBg: '#3A2F12', avFg: '#E8C963',
+      bio: p.bio || '', sports: p.sports || [], photo: p.photo || '', price: pay.price || p.price || 10, subs: subsCount[u.username] || 0,
+      verified: u.verify === 'verified', record: { w: 0, l: 0, p: 0 }, month: { w: 0, l: 0, units: 0 }, d90: { w: 0, l: 0, units: 0 }, all: { units: 0 },
+      joined: new Date(u.created).toISOString().slice(0, 10), isNew: u.created > Date.now() - 30 * D, canCharge: !!pay.transfersActive };
+  });
+}
+
+// Effective monthly limit (a raised limit only starts 24 hours after it was asked for).
+export function rgLimit(u) {
+  const r = u.rg || {};
+  if (r.limitNext && r.limitNext.from <= Date.now()) { r.limit = r.limitNext.amount; delete r.limitNext; u.rg = r; save(); }
+  u.monthlyLimit = r.limit || 0;
+  return u.monthlyLimit;
+}
+
+function mySubs(u) {
+  const out = {};
+  if (!u) return out;
+  for (const s of Object.values(db().subscriptions)) {
+    if (s.username !== u.username) continue;
+    const live = LIVE.includes(s.status) && !s.cancelAtPeriodEnd;
+    const rec = { status: live ? 'active' : 'canceled', price: Math.round((s.amount || 0) / 100), since: s.created || (s.currentPeriodEnd - 30 * D), renews: s.currentPeriodEnd, stripe: s.id };
+    const pend = (db().bettors[s.handle] || {}).pendingPrice;
+    if (live && pend && s.amount < pend.price * 100) { rec.newPrice = pend.price; rec.newPriceFrom = firstNewRenewal(s, pend.effectiveAt); }
+    // Several Stripe subscriptions to the same bettor over time: show the live one.
+    if (!out[s.handle] || live) out[s.handle] = rec;
+  }
+  return out;
+}
+
+// ---------- one call to load the site ----------
+content.get('/bootstrap', (req, res) => {
+  const u = currentUser(req);
+  if (u) rgLimit(u);
+  const counts = reactCounts(u);
+  const bettors = liveBettors();
+  const handles = new Set(bettors.map((b) => b.handle));
+  const slips = Object.values(db().slips).filter((s) => !s.removed && handles.has(s.bettor)).sort((a, b) => b.postedAt - a.postedAt).slice(0, 500).map((s) => publicSlip(s, u, counts));
+  const pins = {};
+  for (const [h, p] of Object.entries(db().pins)) {
+    if (!p) continue;
+    const base = `pin:${h}:${p.at}`;
+    pins[h] = { text: member(u, h) ? p.text : '', at: p.at, reacts: { fire: counts[base + ':fire'] || 0, money: counts[base + ':money'] || 0, tail: counts[base + ':tail'] || 0 } };
+  }
+  const out = { me: publicMe(u), bettors, slips, subs: mySubs(u), notices: db().notices, pins, pinEmojis: db().pinEmojis,
+    myReacts: u ? Object.fromEntries(Object.values(db().reacts).filter((r) => r.username === u.username).map((r) => [r.key, true])) : {} };
+  if (isAdmin(u)) {
+    out.reports = Object.values(db().reports).sort((a, b) => b.at - a.at).slice(0, 300);
+    out.users = Object.values(db().users).map((x) => ({ ...publicMe(x), banned: !!x.banned, idState: x.idState }));
+  }
+  res.json(out);
+});
+
+// ---------- slips ----------
+content.post('/slips', big, requireUser, (req, res) => {
+  const u = req.user, b = req.body || {};
+  if (u.role !== 'bettor') return bad(res, 'Only bettor accounts can post slips.', 403);
+  const legs = Array.isArray(b.legs) ? b.legs.slice(0, 15).map((l) => ({ pick: String(l.pick || '').trim().slice(0, 100), odds: String(l.odds || '').trim().replace('−', '-') })) : [];
+  const stake = Number(b.stake), startsAt = Number(b.startsAt);
+  const visibility = b.visibility === 'free' ? 'free' : 'subs';
+  if (!legs.length || legs.some((l) => !l.pick)) return bad(res, 'Every pick needs a name.');
+  if (legs.some((l) => !/^[+-]?\d{3,5}$/.test(l.odds) || Math.abs(+l.odds) < 100)) return bad(res, 'Odds should look like −110 or +150.');
+  if (!(stake > 0) || stake > 100000) return bad(res, 'Enter the stake in dollars.');
+  if (!(startsAt > Date.now())) return bad(res, 'This game has already started. Slips must be posted before the game so the record stays honest.');
+  if (!SPORTS.includes(b.sport)) return bad(res, 'Choose a sport.');
+  if (visibility === 'subs' && u.verify !== 'verified') return bad(res, 'Verify your ID before posting subscriber slips.', 403);
+  const note = String(b.note || '').trim().slice(0, 500);
+  const c = checkText(note + ' ' + legs.map((l) => l.pick).join(' ')); if (!c.ok) return bad(res, c.msg);
+  const photo = typeof b.photo === 'string' && PHOTO_RE.test(b.photo) && b.photo.length < 900000 ? b.photo : '';
+  const shareUrl = typeof b.shareUrl === 'string' && /^https:\/\/[^\s]{5,300}$/.test(b.shareUrl) ? b.shareUrl : '';
+  const slip = { id: newId('s'), bettor: u.username, sport: b.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs, odds: String(b.odds || '').slice(0, 8),
+    stake, startsAt, postedAt: Date.now(), visibility, note, photo, shareUrl, book: shareUrl ? String(b.book || '').slice(0, 30) : '', result: 'pending' };
+  put('slips', slip.id, slip);
+  res.json({ slip: publicSlip(slip, u, reactCounts(u)) });
+});
+
+content.post('/slips/:id/grade', requireUser, (req, res) => {
+  const s = db().slips[req.params.id];
+  if (!s || s.removed) return bad(res, 'Slip not found.', 404);
+  if (s.bettor !== req.user.username && !isAdmin(req.user)) return bad(res, 'Only the bettor can grade this slip.', 403);
+  if (s.startsAt > Date.now()) return bad(res, 'You can grade a slip once the game has started.');
+  const result = ['won', 'lost', 'push'].includes(req.body?.result) ? req.body.result : null;
+  if (!result) return bad(res, 'Pick won, lost or push.');
+  s.result = result; s.gradedAt = Date.now();
+  s.legs = s.legs.map((l) => ({ ...l, result: l.result || (result === 'push' ? 'push' : result) }));
+  put('slips', s.id, s);
+  res.json({ slip: s });
+});
+
+// ---------- profile ----------
+content.post('/profile', big, requireUser, (req, res) => {
+  const u = req.user, b = req.body || {};
+  if (u.role !== 'bettor') return bad(res, 'Only bettors have public profiles.', 403);
+  const p = db().profiles[u.username] || (db().profiles[u.username] = { price: 10 });
+  if (b.bio !== undefined) { const bio = String(b.bio).trim().slice(0, 300); const c = checkText(bio); if (!c.ok) return bad(res, c.msg); p.bio = bio; }
+  if (Array.isArray(b.sports)) p.sports = b.sports.filter((s) => SPORTS.includes(s)).slice(0, 6);
+  if (b.photo !== undefined) { if (b.photo && !(PHOTO_RE.test(b.photo) && b.photo.length < 400000)) return bad(res, 'That photo is too big. Try a smaller one.'); p.photo = b.photo || ''; }
+  save();
+  res.json({ ok: true });
+});
+
+// ---------- chat ----------
+content.get('/chat/:handle', requireUser, (req, res) => {
+  const h = req.params.handle;
+  if (!member(req.user, h)) return bad(res, 'Subscribe to join this room.', 403);
+  const since = Number(req.query.since || 0);
+  const msgs = Object.values(db().messages).filter((m) => m.handle === h && !m.removed && m.at > since).sort((a, b) => a.at - b.at).slice(-200)
+    .map(({ id, user, text, at }) => ({ id, user, text, at }));
+  res.json({ messages: msgs });
+});
+content.post('/chat/:handle', requireUser, (req, res) => {
+  const h = req.params.handle;
+  if (!member(req.user, h)) return bad(res, 'Subscribe to join this room.', 403);
+  const text = String(req.body?.text || '').trim().slice(0, 500);
+  if (!text) return bad(res, 'Type a message.');
+  const c = checkText(text); if (!c.ok) return bad(res, c.msg);
+  const recent = Object.values(db().messages).filter((m) => m.user === req.user.username && m.at > Date.now() - 10e3).length;
+  if (recent >= 5) return bad(res, 'Slow down a little.', 429);
+  const m = { id: newId('m'), handle: h, user: req.user.username, text, at: Date.now() };
+  put('messages', m.id, m);
+  if (req.body?.pin && req.user.username === h) { db().pins[h] = { text, at: m.at }; save(); }
+  res.json({ message: { id: m.id, user: m.user, text: m.text, at: m.at } });
+});
+
+// ---------- reactions ----------
+content.post('/react', requireUser, (req, res) => {
+  const key = String(req.body?.key || '').slice(0, 200);
+  if (!/^(tail|fire|money|pin):/.test(key)) return bad(res, 'Unknown reaction.');
+  const id = req.user.username + '|' + key;
+  const on = !db().reacts[id];
+  if (on) put('reacts', id, { username: req.user.username, key, at: Date.now() }); else del('reacts', id);
+  res.json({ on });
+});
+content.post('/pin-emoji', requireUser, (req, res) => {
+  const base = String(req.body?.base || '').slice(0, 120), emoji = String(req.body?.emoji || '');
+  const handle = base.split(':')[1];
+  if (!base.startsWith('pin:') || !member(req.user, handle)) return bad(res, 'Subscribe to react.', 403);
+  if (!emoji || [...emoji].length > 4) return bad(res, 'Pick an emoji.');
+  const list = db().pinEmojis[base] || (db().pinEmojis[base] = []);
+  if (!list.includes(emoji)) { if (list.length >= 8) return bad(res, 'This pin already has 8 reactions.'); list.push(emoji); save(); }
+  res.json({ list });
+});
+
+// ---------- reports & contact ----------
+content.post('/reports', requireUser, (req, res) => {
+  const b = req.body || {};
+  if (!['slip', 'message', 'profile'].includes(b.kind)) return bad(res, 'Unknown report.');
+  const r = { id: newId('r'), kind: b.kind, target: String(b.target || '').slice(0, 60), handle: String(b.handle || '').slice(0, 30), user: String(b.user || '').slice(0, 30),
+    reason: String(b.reason || 'Something else').slice(0, 80), by: req.user.username, at: Date.now(), status: 'open' };
+  put('reports', r.id, r);
+  res.json({ ok: true });
+});
+content.post('/contact', (req, res) => {
+  const b = req.body || {}, u = currentUser(req);
+  const msg = { id: newId('c'), topic: String(b.topic || '').slice(0, 40), email: String(b.email || '').slice(0, 200), message: String(b.message || '').slice(0, 2000), by: u ? u.username : 'guest', at: Date.now() };
+  if (!msg.message.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(msg.email)) return bad(res, 'Add your email and a message.');
+  put('contacts', msg.id, msg);
+  sendMail({ to: process.env.SUPPORT_EMAIL || 'support@chalkngold.com', subject: `[Contact] ${msg.topic} from ${msg.by}`, text: `From: ${msg.email} (${msg.by})\nTopic: ${msg.topic}\n\n${msg.message}` }).catch((e) => console.error('contact email failed', e.message));
+  res.json({ ok: true });
+});
+
+// ---------- responsible gaming ----------
+content.post('/rg/limit', requireUser, (req, res) => {
+  const u = req.user, amount = Math.max(0, Math.floor(Number(req.body?.amount) || 0));
+  if (amount > 10000) return bad(res, 'Set a limit up to $10,000.');
+  const r = u.rg = u.rg || {}, cur = rgLimit(u);
+  let when;
+  if (amount && (!cur || amount <= cur)) { r.limit = amount; delete r.limitNext; when = 'now'; } // lowering: right away
+  else { r.limitNext = { amount, from: Date.now() + D }; when = 'later'; }                     // raising or removing: 24 hours
+  rgLimit(u); save();
+  res.json({ when, me: publicMe(u) });
+});
+content.post('/rg/break', requireUser, async (req, res) => {
+  const u = req.user, days = Number(req.body?.days), kind = req.body?.kind === 'exclude' ? 'exclude' : 'break';
+  if (!(kind === 'break' ? [1, 7, 30] : [182, 365, 1825]).includes(days)) return bad(res, 'Choose one of the listed lengths.');
+  u.rg = { ...(u.rg || {}), until: Date.now() + days * D, kind, at: Date.now() };
+  u.rgBlockedUntil = u.rg.until;
+  save();
+  if (kind === 'exclude') {
+    // Self-exclusion stops every subscription from renewing.
+    for (const s of Object.values(db().subscriptions)) {
+      if (s.username !== u.username || !LIVE.includes(s.status) || s.cancelAtPeriodEnd) continue;
+      try { await stripe.subscriptions.update(s.id, { cancel_at_period_end: true }); s.cancelAtPeriodEnd = true; }
+      catch (e) { console.error('self-exclusion cancel failed', s.id, e.message); }
+    }
+    save();
+  }
+  endAllSessions(u.username); endSession(req, res);
+  res.json({ ok: true });
+});
+
+// ---------- admin ----------
+content.post('/admin/reports/:id', requireAdmin, (req, res) => {
+  const r = db().reports[req.params.id];
+  if (!r) return bad(res, 'Report not found.', 404);
+  const action = req.body?.action;
+  let result = '';
+  if (action === 'remove') {
+    const doc = r.kind === 'slip' ? db().slips[r.target] : r.kind === 'message' ? db().messages[r.target] : null;
+    if (doc) { doc.removed = true; put(r.kind === 'slip' ? 'slips' : 'messages', doc.id, doc); }
+    r.status = 'removed';
+  } else if (action === 'strike') {
+    const target = db().users[r.user || (r.kind === 'slip' ? (db().slips[r.target] || {}).bettor : r.handle)];
+    if (target) {
+      target.strikes = (target.strikes || 0) + 1;
+      if (target.strikes >= 3) { target.banned = true; endAllSessions(target.username); }
+      save(); result = target.banned ? 'banned' : 'strike ' + target.strikes;
+    }
+    r.status = 'actioned';
+  } else if (action === 'dismiss') r.status = 'dismissed';
+  else return bad(res, 'Unknown action.');
+  r.handledBy = req.user.username; r.handledAt = Date.now();
+  put('reports', r.id, r);
+  res.json({ ok: true, result });
+});
+content.post('/admin/verify', requireAdmin, (req, res) => {
+  const u = db().users[req.body?.username];
+  if (!u) return bad(res, 'User not found.', 404);
+  const v = req.body?.v === 'verified' ? 'verified' : 'none';
+  u.verify = v; u.idVerified = v === 'verified';
+  if (v === 'verified') u.verifiedAt = Date.now();
+  save();
+  res.json({ ok: true });
+});

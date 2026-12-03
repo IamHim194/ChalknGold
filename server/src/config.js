@@ -14,6 +14,8 @@ export const config = {
   webhookSecret: process.env.STRIPE_WEBHOOK_SECRET || '',
   thinWebhookSecret: process.env.STRIPE_THIN_WEBHOOK_SECRET || '',
   appUrl: (process.env.APP_URL || 'http://localhost:8765').replace(/\/$/, ''),
+  // Where this server is reached (for links in emails). In production the site and server share one address.
+  apiUrl: (process.env.API_URL || process.env.APP_URL || 'http://localhost:4242').replace(/\/$/, ''),
   port: Number(process.env.PORT || 4242),
   feePercent: Number(process.env.PLATFORM_FEE_PERCENT || 20),
   taxCode: process.env.STRIPE_TAX_CODE || 'txcd_10701401',

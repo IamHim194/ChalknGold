@@ -54,7 +54,8 @@
   // ----- odds & money -----
   const toDec = (am) => { const n = parseFloat(String(am).replace('−', '-')); if (!isFinite(n) || n === 0) return 1; return n > 0 ? 1 + n / 100 : 1 + 100 / Math.abs(n); };
   const toAm = (dec) => { if (dec <= 1) return '+0'; return dec >= 2 ? '+' + Math.round((dec - 1) * 100) : '−' + Math.round(100 / (dec - 1)); };
-  const slipDec = (slip) => slip.legs.length ? slip.legs.reduce((a, l) => a * toDec(l.odds), 1) : toDec(slip.odds);
+  // Locked slips from the server have hidden picks, so use the slip's total odds.
+  const slipDec = (slip) => slip.legs.length && !slip.locked ? slip.legs.reduce((a, l) => a * toDec(l.odds), 1) : toDec(slip.odds);
   const slipOdds = (slip) => toAm(slipDec(slip));
   const money = (n, cents) => '$' + (cents ? Number(n).toFixed(2) : Math.round(n).toLocaleString('en-US'));
   const fmtOdds = (o) => String(o).replace(/^-/, '−');

@@ -6,27 +6,56 @@ import { requireUser } from './auth.js';
 import { webhooks } from './routes/webhooks.js';
 import { bettors } from './routes/bettors.js';
 import { fans } from './routes/fans.js';
+import { accounts } from './routes/accounts.js';
+import { content } from './routes/content.js';
 
 export const app = express();
 app.disable('x-powered-by');
 
+if (config.production) app.set('trust proxy', 1); // behind the host's HTTPS proxy, so req.ip is the visitor
+
+// Basic security headers for every response.
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.set('X-Frame-Options', 'DENY');
+  if (config.production) res.set('Strict-Transport-Security', 'max-age=31536000');
+  next();
+});
+
 // Webhooks need the raw body for signature checks, so mount them before express.json().
 app.use('/webhooks', webhooks);
-app.use(express.json({ limit: '20kb' }));
 
-// The website lives on a different origin (GitHub Pages / chalkngold.com), so allow it explicitly.
+// The website. In production it is served from this same server, so logins use a first-party cookie.
+// Only the public folders are served: never the server code, .env or the database.
+const site = new URL('../../', import.meta.url).pathname;
+// Served by this server = the live site (the GitHub/preview copy keeps js/config.js in demo mode).
+app.get('/js/config.js', (req, res) => res.type('application/javascript').set('Cache-Control', 'no-cache').send("window.CNG_CONFIG = { apiBase: '', live: true };\n"));
+for (const dir of ['css', 'js', 'brand']) app.use('/' + dir, express.static(site + dir, { maxAge: config.production ? '1h' : 0 }));
+app.get('/', (req, res) => res.sendFile(site + 'index.html'));
+
+// During development the site may run on another port (APP_URL); allow only that origin, with cookies.
 app.use((req, res, next) => {
-  if (req.get('Origin') === config.appUrl) {
-    res.set('Access-Control-Allow-Origin', config.appUrl);
+  const origin = req.get('Origin');
+  if (origin && origin === config.appUrl) {
+    res.set('Access-Control-Allow-Origin', origin);
+    res.set('Access-Control-Allow-Credentials', 'true');
     res.set('Vary', 'Origin');
     res.set('Access-Control-Allow-Headers', 'Content-Type, X-Demo-User, X-Demo-Role');
     res.set('Access-Control-Allow-Methods', 'GET, POST');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
+  // Cross-site request protection: a browser POST must come from our own site.
+  if (req.method === 'POST' && origin && origin !== config.appUrl && origin !== config.apiUrl) return res.status(403).json({ error: 'Not allowed from this site.' });
   next();
 });
 
+app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+app.use('/api', content); // has its own larger body limit for photos, so it runs before the default parser
+app.use(express.json({ limit: '20kb' }));
+
 app.get('/api/health', (req, res) => res.json({ ok: true, mode: /_live_/.test(config.stripeKey) ? 'live' : 'test' }));
+app.use('/api', accounts);
 app.use('/api/bettor', bettors);
 app.use('/api/fan', fans);
 

@@ -60,7 +60,7 @@
       ? '<div class="menu-wrap"><button class="icon-btn" aria-label="Notifications" aria-expanded="false" data-act="toggle-menu" data-menu="bell">' + I.bell(20) + (unseen ? '<span class="dot"></span>' : '') + '</button></div>' +
         '<div class="menu-wrap"><button class="me-btn" aria-label="Your account" aria-expanded="false" data-act="toggle-menu" data-menu="me">' + meFace(u) + '</button></div>'
       : '<div class="auth-links"><a class="btn btn-quiet btn-sm" href="#/login">Log in</a><a class="btn btn-gold btn-sm" href="#/signup">Sign up</a></div>';
-    return '<div class="demo-ribbon"><b>Demo site.</b> No real money moves and no cards are charged. <button class="link-btn" style="padding:0 4px;min-height:0;font-size:12px;color:var(--gold)" data-act="reset">Reset demo data</button></div>' +
+    return (S.live ? '' : '<div class="demo-ribbon"><b>Demo site.</b> No real money moves and no cards are charged. <button class="link-btn" style="padding:0 4px;min-height:0;font-size:12px;color:var(--gold)" data-act="reset">Reset demo data</button></div>') +
       '<header class="site-header"><div class="header-in">' +
       '<a class="brand" href="#/" aria-label="Chalk N Gold home">' + U.logo() + '</a>' +
       '<div class="search"><label>' + I.search(18) + '<span class="sr">Search bettors</span><input id="q" type="search" placeholder="Search bettors" autocomplete="off" data-input="search"></label><div id="q-results"></div></div>' +
@@ -107,7 +107,7 @@
         '<a href="#/subscriptions">' + I.star(18) + 'Subscriptions</a><a href="#/settings/books">My sportsbooks</a><a href="#/legal/responsible-gaming">Limits &amp; breaks</a><button data-act="logout">Log out</button>';
     } else {
       const notes = notifications();
-      S.state.seenAt = Date.now(); S.save(); const d = btn.querySelector('.dot'); if (d) d.remove();
+      S.markSeen(); const d = btn.querySelector('.dot'); if (d) d.remove();
       html = '<div class="menu-head" style="font-weight:700">Notifications</div>' + (notes.length ? notes.map((n) => '<a class="notice" href="' + n.href + '"><span>' + n.html + '</span><span class="muted" style="font-size:12px">' + U.rel(n.at) + '</span></a>').join('') : '<div class="muted" style="padding:12px;font-size:14px">Nothing new. Subscribe to a bettor to get alerts when they post.</div>');
     }
     const m = document.createElement('div'); m.className = 'menu'; m.innerHTML = html; btn.parentNode.appendChild(m);
@@ -432,6 +432,17 @@
     ui.signup.t = g('su-t').checked;
     g('su-go').disabled = !(cu.ok && cp.ok && ageOk && emailOk && ui.signup.t);
   }
+  function viewForgot() {
+    return authLayout('<form data-form="forgot" class="r"><h1 class="title" style="font-size:28px">Reset your password</h1><p class="muted" style="margin:0">Enter the email on your account. We’ll send a link to choose a new password. It works for 1 hour.</p>' +
+      '<div class="field"><label class="lab" for="fg-e">Email</label><input class="input" id="fg-e" type="email" autocomplete="email" required></div>' +
+      '<div class="hint" id="fg-msg" role="status"></div><button class="btn btn-gold btn-lg">Send reset link</button>' +
+      '<p style="text-align:center;margin:0;font-size:14px" class="muted"><a href="#/login">Back to log in</a></p></form>');
+  }
+  function viewReset(params) {
+    return authLayout('<form data-form="reset" class="r" data-token="' + esc(params.token || '') + '"><h1 class="title" style="font-size:28px">Choose a new password</h1>' +
+      '<div class="field"><label class="lab" for="rs-p">New password</label><input class="input" id="rs-p" type="password" autocomplete="new-password" required><div class="hint">8+ characters with a letter and a number</div></div>' +
+      '<div class="hint bad" id="rs-err" role="alert"></div><button class="btn btn-gold btn-lg">Save password</button></form>');
+  }
   function viewLogin(params) {
     const form = '<form data-form="login" class="r" data-next="' + esc(params.next || '') + '"><h1 class="title" style="font-size:28px">Welcome back</h1>' +
       '<div class="field"><label class="lab" for="li-u">Username or email</label><input class="input" id="li-u" autocomplete="username" required></div>' +
@@ -440,7 +451,7 @@
       '<div class="hint bad" id="li-err" role="alert"></div><button class="btn btn-gold btn-lg">Log in</button>' +
       '<div class="or">OR</div><button type="button" class="btn btn-line" data-act="social" data-v="Apple">Continue with Apple</button><button type="button" class="btn btn-line" data-act="social" data-v="Google">Continue with Google</button>' +
       '<p style="text-align:center;margin:0;font-size:14px" class="muted">New to Chalk &amp; Gold? <a href="#/signup' + (params.next ? '?next=' + encodeURIComponent(params.next) : '') + '">Create an account</a></p>' +
-      '<div class="demo-box"><b class="gold">Demo accounts</b> (password <code>chalk2026</code>)<br><button type="button" data-act="demo-login" data-v="demo_fan">demo_fan</button> a fan subscribed to 2 bettors<br><button type="button" data-act="demo-login" data-v="LockKing">LockKing</button> a verified bettor<br><button type="button" data-act="demo-login" data-v="admin">admin</button> the admin panel</div></form>';
+      (S.live ? '</form>' : '<div class="demo-box"><b class="gold">Demo accounts</b> (password <code>chalk2026</code>)<br><button type="button" data-act="demo-login" data-v="demo_fan">demo_fan</button> a fan subscribed to 2 bettors<br><button type="button" data-act="demo-login" data-v="LockKing">LockKing</button> a verified bettor<br><button type="button" data-act="demo-login" data-v="admin">admin</button> the admin panel</div></form>');
     return authLayout(form);
   }
 
@@ -780,6 +791,8 @@
     }
     else if (a === 'subscriptions') { html = viewSubscriptions(); title = 'Subscriptions · Chalk & Gold'; }
     else if (a === 'signup') { if (me()) { go('#/'); return; } html = viewSignup(params); title = 'Sign up · Chalk & Gold'; }
+    else if (a === 'forgot') { html = viewForgot(); title = 'Reset password · Chalk & Gold'; }
+    else if (a === 'reset') { html = viewReset(params); title = 'New password · Chalk & Gold'; }
     else if (a === 'login') { if (me()) { go(params.next || '#/'); return; } html = viewLogin(params); title = 'Log in · Chalk & Gold'; }
     else if (a === 'post') { html = viewPost(); title = 'Post a slip · Chalk & Gold'; }
     else if (a === 'settings' && b === 'profile') html = viewEditProfile();
@@ -846,7 +859,7 @@
   }
 
   // ----- device location check at payment -----
-  const DEMO_LOCATION_FALLBACK = true; // demo only: lets testers pick a state when the browser can't share location. Remove for launch.
+  const DEMO_LOCATION_FALLBACK = !S.live; // demo only: lets testers pick a state when the browser can't share location. Always off on the live site.
   function locIntro(h, mode) {
     U.modal('<h2>Confirm where you are</h2><p>Before you pay, we check which state your device is in right now, so the age rule for that state applies. Your browser will ask to share your location.</p><p class="muted" style="font-size:13px">We only keep the state and the time of the check, never your exact location.</p><div class="modal-actions"><button class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-gold" data-act="loc-go" data-h="' + esc(h) + '" data-mode="' + mode + '">Share my location</button></div>', { label: 'Location check' });
   }
@@ -922,15 +935,14 @@
     'emoji-toggle': (el) => { const p = document.getElementById('emoji-panel'); p.hidden = !p.hidden; el.setAttribute('aria-expanded', String(!p.hidden)); if (!p.hidden) { const f = p.querySelector('button'); if (f) f.focus(); } },
     'pin-emoji-toggle': (el) => { const p = document.getElementById('pin-emoji-panel'); p.hidden = !p.hidden; el.setAttribute('aria-expanded', String(!p.hidden)); if (!p.hidden) { const f = p.querySelector('button'); if (f) f.focus(); } },
     'pin-emoji-add': (el) => {
-      const base = el.dataset.base, e = el.dataset.v, st = S.state; st.pinEmojis = st.pinEmojis || {};
-      const list = st.pinEmojis[base] = st.pinEmojis[base] || [];
-      if (list.indexOf(e) < 0) { if (list.length >= 8) { U.toast('That’s the most reactions a pin can have'); return; } list.push(e); }
-      if (!S.reacted(base + ':e:' + e)) S.toggleReact(base + ':e:' + e); else S.save();
+      const base = el.dataset.base, e = el.dataset.v;
+      if (!S.addPinEmoji(base, e)) { U.toast('That’s the most reactions a pin can have'); return; }
+      if (!S.reacted(base + ':e:' + e)) S.toggleReact(base + ':e:' + e);
       rerender();
     },
     'pin-react': (el) => {
       const on = S.toggleReact(el.dataset.key);
-      if (!on) { const list = (S.state.pinEmojis || {})[el.dataset.base] || []; const i = list.indexOf(el.dataset.v); if (i >= 0) list.splice(i, 1); S.save(); } // demo: you were the only one, so the chip goes away
+      if (!on) S.removePinEmoji(el.dataset.base, el.dataset.v);
       rerender();
     },
     'emoji-pick': (el) => {
@@ -989,7 +1001,7 @@
     role: (el) => { ui.signup.role = el.dataset.v; render(); },
     'name-rules': () => U.modal('<h2>Username rules</h2><div class="lab gold">Allowed</div><p>3 to 20 characters. Letters, numbers, underscores ( _ ) and periods ( . ). Must start with a letter. Not case-sensitive: LockKing and lockking are the same name.</p><div class="lab" style="color:var(--lost)">Not allowed</div><p>Spaces, emojis or symbols like @ # $ !. Two periods or underscores in a row, or ending with a period. Names already taken. Hate, slurs, sexual or violent words, or bullying. Pretending to be someone else: real people, other bettors, sportsbooks, teams or leagues. Words that look official: admin, support, mod, staff, chalkngold. Personal info like phone numbers or emails. Promoting other sites or selling picks outside Chalk &amp; Gold.</p><p class="muted" style="font-size:13px">Names that break these rules can be changed or removed. Bettors can change their username once every 30 days.</p><div class="modal-actions"><button class="btn btn-gold" data-act="close-modal">Got it</button></div>', { label: 'Username rules' }),
     social: (el) => U.toast(el.dataset.v + ' sign-in turns on with the live login service'),
-    forgot: () => U.toast('Reset links are emailed in the live site and expire after a short time'),
+    forgot: () => { if (S.live) go('#/forgot'); else U.toast('Reset links are emailed in the live site and expire after a short time'); },
     'demo-login': (el) => { document.getElementById('li-u').value = el.dataset.v; document.getElementById('li-p').value = 'chalk2026'; document.querySelector('[data-form="login"]').requestSubmit(); },
     copy: (el) => U.copy(el.dataset.v),
     'leg-add': () => { ui.post.legs.push({ pick: '', odds: '' }); rerender(); const ins = document.querySelectorAll('[data-k="pick"]'); ins[ins.length - 1].focus(); },
@@ -1034,9 +1046,9 @@
       rerender();
     },
     'admin-verify': (el) => { S.setVerify(el.dataset.user, el.dataset.v); if (el.dataset.v === 'verified') { S.state.verifiedAt = Date.now(); S.save(); } U.toast(el.dataset.v === 'verified' ? '@' + el.dataset.user + ' is verified' : 'ID rejected. They can try again.'); rerender(); },
-    'admin-remove': (el) => { const r = S.state.reports.find((x) => x.id === el.dataset.id); if (r.kind === 'slip') S.removeSlip(r.target); else S.state.removed['msg:' + r.target] = true; r.status = 'removed'; S.save(); U.toast('Removed'); rerender(); },
-    'admin-strike': (el) => { const res = S.strike(el.dataset.user); const r = S.state.reports.find((x) => x.id === el.dataset.id); r.status = 'actioned'; S.save(); U.toast('@' + el.dataset.user + ': ' + res); rerender(); },
-    'admin-dismiss': (el) => { const r = S.state.reports.find((x) => x.id === el.dataset.id); r.status = 'dismissed'; S.save(); rerender(); }
+    'admin-remove': (el) => { S.adminReport(el.dataset.id, 'remove'); U.toast('Removed'); rerender(); },
+    'admin-strike': (el) => { const res = S.adminReport(el.dataset.id, 'strike', el.dataset.user); if (res) U.toast('@' + el.dataset.user + ': ' + res); rerender(); },
+    'admin-dismiss': (el) => { S.adminReport(el.dataset.id, 'dismiss'); rerender(); }
   };
 
   document.addEventListener('click', (e) => {
@@ -1081,6 +1093,16 @@
       const err = document.getElementById('li-err'); err.textContent = '';
       try { await S.logIn(document.getElementById('li-u').value.trim(), document.getElementById('li-p').value); U.toast('Welcome back'); go(f.dataset.next || '#/'); }
       catch (x) { err.textContent = x.message; }
+    } else if (kind === 'forgot') {
+      const msg = document.getElementById('fg-msg');
+      try { await S.forgot(document.getElementById('fg-e').value.trim()); msg.className = 'hint ok'; msg.textContent = 'If that email has an account, a reset link is on its way. Check your inbox and spam folder.'; }
+      catch (x) { msg.className = 'hint bad'; msg.textContent = x.message; }
+    } else if (kind === 'reset') {
+      const err = document.getElementById('rs-err'); err.textContent = '';
+      const pw = document.getElementById('rs-p').value;
+      if (!M.checkPassword(pw, '').ok) { err.textContent = 'Use 8+ characters with a letter and a number (not a common password).'; return; }
+      try { const u = await S.resetPassword(f.dataset.token, pw); U.toast('Password saved'); go(u ? '#/' : '#/login'); }
+      catch (x) { err.textContent = x.message; }
     } else if (kind === 'signup') {
       signupCheck();
       if (document.getElementById('su-go').disabled) return;
@@ -1124,6 +1146,13 @@
     }
   });
 
+  // Live site: the store tells us when fresh data arrives from the server, or when a change was refused.
+  const typing = () => { const a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.value; };
+  window.addEventListener('cng:data', () => { if (!typing() && !document.querySelector('.modal')) rerender(); });
+  window.addEventListener('cng:error', (e) => U.toast(e.detail));
+  window.addEventListener('cng:toast', (e) => U.toast(e.detail));
+  if (/[?&]email=confirmed/.test(location.hash)) setTimeout(() => U.toast('Email confirmed. Thanks!'), 300);
+  if (/[?&]email=expired/.test(location.hash)) setTimeout(() => U.toast('That link expired. Log in and we’ll send a new one.'), 300);
   window.addEventListener('hashchange', render);
   S.seedAccounts().then(render);
 })();

@@ -1,6 +1,7 @@
 // Smoke test against a Stripe TEST sandbox. Run: STRIPE_SECRET_KEY=sk_test_... npm test
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+process.env.DB_PATH = ':memory:'; // never touch the real database
 process.env.STRIPE_WEBHOOK_SECRET ||= 'whsec_test_local';
 process.env.APP_URL ||= 'http://localhost:8765';
 const { app } = await import('../src/app.js');

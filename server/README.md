@@ -30,22 +30,33 @@ stripe listen --thin-events 'v2.core.account*' --forward-thin-to localhost:4242/
 
 Tests (use a test key): `npm test`. Tax status: `npm run check-tax`.
 
+## Accounts and data
+
+- **Logins are real.** Passwords are hashed with scrypt. A login sets an httpOnly `cng_sid` cookie (Secure in production) that lasts 30 days, and the server stores only a hash of it. After 5 wrong passwords a username is locked for 3 minutes.
+- **Email confirmation and password reset** send one-time links (48 hours and 1 hour). Without SMTP settings they're saved to `data/outbox.json`.
+- **Everything lives in one SQLite file** (`DB_PATH`, default `data/chalkngold.db`, built into Node 22). That covers accounts, slips, chat, pins, reactions, reports, subscriptions and price notices. An old `data/db.json` is moved in once. Back the file up (copy it while the server is stopped, or use `sqlite3 .backup`).
+- **Paid picks never leave the server** for non-members: they get the slip's odds with the legs, note and photo removed.
+- **Site rules run on the server too:** the word filter, username and password rules, age and state limits.
+- **Make yourself admin:** sign up on the site, then on the server run `npm run make-admin -- yourusername` and restart.
+
 ## Connect the website
 
-The site stays a pure demo until you point it at this server. In `js/config.js` set `apiBase` to the server URL (for example `https://api.chalkngold.com`), or for local testing run this in the browser console:
+**Live:** this server also serves the website (`index.html`, `css/`, `js/`, `brand/` only, never the server code or the database). Open the server's address and the site runs in live mode, with real accounts and data. Put the whole thing behind one domain (for example `https://chalkngold.com`) and set `APP_URL` and `API_URL` to it. The copy in the repo / GitHub preview stays a demo, because `js/config.js` there says `live: false`.
+
+**Demo against the payments server:** to try Checkout from the demo copy, run this in the browser console:
 
 ```js
 localStorage.setItem('chalkngold.apiBase', 'http://localhost:4242'); location.reload()
 ```
 
-Then, with the server running and `APP_URL` matching the site's address:
+With the server running:
 - **Subscribe** opens Stripe Checkout instead of the pretend payment, and the site turns access on once the webhook confirms it.
 - **Bettors** get a **Payouts** page (account menu) to set up their Stripe payout account and open their Stripe dashboard. Saving a monthly price also saves it on Stripe.
 - **Subscriptions** gets a **Manage billing** button (Stripe Customer Portal).
 
 ## API
 
-All `/api/*` calls need a logged-in user. Until the real login service exists, development builds take an `X-Demo-User` header (and `X-Demo-Role: bettor`). **Production refuses every user request** until real auth is wired into `src/auth.js`.
+User calls need the login cookie. Outside production, the demo's `X-Demo-User` header is accepted too, so the demo copy can test payments. A browser POST from any other website is refused.
 
 | Method & path | Who | Does |
 |---|---|---|
@@ -55,8 +66,13 @@ All `/api/*` calls need a logged-in user. Until the real login service exists, d
 | `POST /api/bettor/price` `{price, mode, message}` | bettor | Sets/changes the monthly price (see "Price changes" below) |
 | `POST /api/bettor/close` | bettor | Leaves: cancels all subscriptions and refunds unused days (pulls back transfer + fee proportionally) |
 | `POST /api/fan/checkout` `{handle}` | fan | Checks ID, location, limits, duplicates; returns a Stripe Checkout link |
+| `POST /api/fan/cancel` `{handle}` | fan | Stops renewal; access lasts to the end of the paid month |
 | `POST /api/fan/portal` | fan | Stripe Customer Portal link |
 | `GET /api/fan/subscriptions` | fan | The fan's subscriptions (kept in sync by webhooks) |
+| `POST /api/auth/signup`, `/login`, `/logout`, `/forgot`, `/reset`, `/resend-confirm`; `GET /api/auth/confirm` | anyone | Accounts |
+| `GET /api/bootstrap` | anyone | Everything the site needs on load (paid slips locked for non-members) |
+| `POST /api/slips`, `/slips/:id/grade`, `/profile`, `/chat/:handle`, `/react`, `/pin-emoji`, `/reports`, `/contact`, `/rg/limit`, `/rg/break` | logged in | Site content and responsible gaming |
+| `POST /api/admin/reports/:id`, `/admin/verify` | admin | Moderation and bettor approval |
 | `POST /api/dev/checks` | dev only | Pretends the ID + location vendors approved the user |
 
 ## Price changes
@@ -77,7 +93,7 @@ Moves use `proration_behavior: 'none'`, so there is never a surprise mid-month c
 
 1. **Finish Connect platform setup** in the Dashboard (Connect → get started / platform profile, then risk & responsibilities) so the platform can be the losses collector. Until then, creating bettor accounts fails with `account_creation_losses_collector_unavailable`.
 2. **Stripe Tax:** head office is set in the sandbox (San Benito, TX). Add registrations (Dashboard → Tax → Registrations) only where your tax advisor says you must collect. **With no registrations, Stripe collects no tax** and shows no error. Confirm the product tax code with your advisor.
-3. **Real login** in `src/auth.js`, and the ID vendor (Persona) + location vendor writing `idVerified` / `lastLocation` from their webhooks.
-4. **Real database** instead of `data/db.json`.
+3. ~~Real login~~ and ~~real database~~ are done. Still needed: the ID vendor (Persona) and location vendor writing `idVerified` / `lastLocation` from their webhooks. Until then `POST /api/me/verify` answers "ID checks open soon" in production.
+4. **Hosting:** one server (Render, Railway, Fly) with a persistent disk for `DB_PATH`, HTTPS, and daily backups of the database file.
 5. Webhook endpoints in the Dashboard pointing at your server, a **restricted live key** on the server only, and Stripe's go-live checklist.
 6. Stripe must approve the business for live payments. Describe it honestly (see the description in the main README).

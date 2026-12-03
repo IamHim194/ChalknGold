@@ -160,13 +160,18 @@ bettors.post('/price', requireUser, async (req, res) => {
 
   const oldPriceId = b.priceId;
   const superseded = b.pendingPrice && b.pendingPrice.priceId !== oldPriceId ? b.pendingPrice.priceId : null;
+  const prevPrice = b.price;
   b.priceId = price.id; b.price = dollars; delete b.pendingPrice; // new subscribers pay the new price now
+  (db().profiles[b.handle] || (db().profiles[b.handle] = {})).price = dollars;
   // Decide per subscriber, by what each one pays today.
   const subs = liveSubs(b.handle);
   const lower = subs.filter((s) => s.amount > dollars * 100);                       // a drop for them: apply now
   const higher = mode === 'all' ? subs.filter((s) => s.amount < dollars * 100) : []; // a raise for them: 7 days' notice
   const noticeEnds = Date.now() + config.priceNoticeDays * DAY;
   if (higher.length) b.pendingPrice = { priceId: price.id, price: dollars, effectiveAt: noticeEnds, message };
+  // The in-app notice shown to subscribers (the email goes out below).
+  if (lower.length || higher.length) db().notices[b.handle] = { from: prevPrice, to: dollars, effective: lower.length && !higher.length ? Date.now() : noticeEnds, message, drop: dollars < (prevPrice || 0), at: Date.now() };
+  else delete db().notices[b.handle];
   save();
   // Archive replaced prices so no new checkout can use them. Subscriptions already on them keep billing.
   for (const id of [oldPriceId, superseded]) if (id && id !== price.id) await stripe.prices.update(id, { active: false });
