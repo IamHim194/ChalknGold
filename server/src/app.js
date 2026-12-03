@@ -39,8 +39,17 @@ if (!config.production) {
   });
 }
 
+// Plain-language messages for Stripe errors users can hit. Everything else is logged and shown generically.
+const FRIENDLY = {
+  account_creation_losses_collector_unavailable: 'Payouts aren’t switched on for Chalk & Gold yet. We’ll let you know when they are.',
+  resource_missing: 'Something about this bettor’s payment setup is missing. Our team has been notified.',
+};
 app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
-  const status = err.status || (err.type === 'StripeInvalidRequestError' ? 400 : 500);
+  if (err.type && err.type.startsWith('Stripe')) {
+    console.error('Stripe error', err.code || err.type, err.message, err.requestId || '');
+    return res.status(err.statusCode && err.statusCode < 500 ? 400 : 502).json({ error: FRIENDLY[err.code] || 'The payment service had a problem. Try again in a moment.', code: err.code || null });
+  }
+  const status = err.status || 500;
   if (status >= 500) console.error(err);
   res.status(status).json({ error: status >= 500 ? 'Something went wrong. Try again.' : err.message });
 });

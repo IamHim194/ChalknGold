@@ -30,6 +30,19 @@ stripe listen --thin-events 'v2.core.account*' --forward-thin-to localhost:4242/
 
 Tests (use a test key): `npm test`. Tax status: `npm run check-tax`.
 
+## Connect the website
+
+The site stays a pure demo until you point it at this server. In `js/config.js` set `apiBase` to the server URL (for example `https://api.chalkngold.com`), or for local testing run this in the browser console:
+
+```js
+localStorage.setItem('chalkngold.apiBase', 'http://localhost:4242'); location.reload()
+```
+
+Then, with the server running and `APP_URL` matching the site's address:
+- **Subscribe** opens Stripe Checkout instead of the pretend payment, and the site turns access on once the webhook confirms it.
+- **Bettors** get a **Payouts** page (account menu) to set up their Stripe payout account and open their Stripe dashboard. Saving a monthly price also saves it on Stripe.
+- **Subscriptions** gets a **Manage billing** button (Stripe Customer Portal).
+
 ## API
 
 All `/api/*` calls need a logged-in user. Until the real login service exists, development builds take an `X-Demo-User` header (and `X-Demo-Role: bettor`). **Production refuses every user request** until real auth is wired into `src/auth.js`.

@@ -31,6 +31,7 @@
 
   // ================= helpers =================
   const me = () => S.user();
+  const API = window.CNG_API;
   const isOwner = (handle) => { const u = me(); return !!(u && u.username.toLowerCase() === String(handle).toLowerCase()); };
   const isAdmin = () => { const u = me(); return !!(u && u.role === 'admin'); };
   const canSee = (slip) => slip.visibility === 'free' || slip.result !== 'pending' || isOwner(slip.bettor) || S.isSubscribed(slip.bettor) || isAdmin();
@@ -100,7 +101,7 @@
     if (kind === 'me') {
       const b = u.role === 'bettor';
       html = '<div class="menu-head"><div style="font-weight:700">@' + esc(u.username) + '</div><div class="muted" style="font-size:12px">' + (b ? 'Bettor' + (u.verify === 'verified' ? ' · verified' : u.verify === 'pending' ? ' · ID in review' : ' · ID not verified') : u.role === 'admin' ? 'Admin' : 'Fan' + (u.verify === 'verified' ? ' · ID verified' : '')) + '</div></div>' +
-        (b ? '<a href="#/u/' + esc(u.username) + '">' + I.user(18) + 'My page</a><a href="#/post">' + I.plus(18) + 'Post a slip</a><a href="#/u/' + esc(u.username) + '/chat">' + I.chat(18) + 'My chat room</a><a href="#/settings/profile">Edit profile</a><a href="#/settings/price">Monthly price</a>' + (u.verify !== 'verified' ? '<a href="#/verify">' + I.shield(18) + 'Verify ID</a>' : '') + '<a href="#/invite">Invite bettors</a>' : '') +
+        (b ? '<a href="#/u/' + esc(u.username) + '">' + I.user(18) + 'My page</a><a href="#/post">' + I.plus(18) + 'Post a slip</a><a href="#/u/' + esc(u.username) + '/chat">' + I.chat(18) + 'My chat room</a><a href="#/settings/profile">Edit profile</a><a href="#/settings/price">Monthly price</a><a href="#/settings/payouts">Payouts</a>' + (u.verify !== 'verified' ? '<a href="#/verify">' + I.shield(18) + 'Verify ID</a>' : '') + '<a href="#/invite">Invite bettors</a>' : '') +
         (u.role === 'fan' && u.verify !== 'verified' ? '<a href="#/verify">' + I.shield(18) + 'Verify ID</a>' : '') +
         (u.role === 'admin' ? '<a href="#/admin">' + I.shield(18) + 'Admin panel</a>' : '') +
         '<a href="#/subscriptions">' + I.star(18) + 'Subscriptions</a><a href="#/settings/books">My sportsbooks</a><a href="#/legal/responsible-gaming">Limits &amp; breaks</a><button data-act="logout">Log out</button>';
@@ -346,11 +347,11 @@
       const b = S.bettor(u.username);
       const fakeSubs = b.subs || 0;
       const gross = fakeSubs * b.price;
-      creator = '<section class="panel" style="display:flex;flex-direction:column;gap:14px;margin-bottom:28px"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center"><h2 class="display" style="margin:0;font-size:22px">Your subscribers</h2><div style="display:flex;gap:8px"><a class="btn btn-line btn-sm" href="#/settings/price">Change price</a><a class="btn btn-line btn-sm" href="#/invite">Invite bettors</a></div></div>' +
+      creator = '<section class="panel" style="display:flex;flex-direction:column;gap:14px;margin-bottom:28px"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center"><h2 class="display" style="margin:0;font-size:22px">Your subscribers</h2><div style="display:flex;gap:8px"><a class="btn btn-line btn-sm" href="#/settings/price">Change price</a><a class="btn btn-line btn-sm" href="#/settings/payouts">Payouts</a><a class="btn btn-line btn-sm" href="#/invite">Invite bettors</a></div></div>' +
         '<div class="stats"><div><div class="stat-n">' + fakeSubs.toLocaleString() + '</div><div class="stat-l">Subscribers</div></div><div><div class="stat-n">' + U.money(b.price) + '</div><div class="stat-l">Price / month</div></div><div><div class="stat-n">' + U.money(gross * 0.8) + '</div><div class="stat-l">You keep / month</div></div></div>' +
         '<p class="muted" style="margin:0;font-size:13px">You keep 80% of each subscription. Payouts go to your bank automatically once real payments are on' + (u.verify !== 'verified' ? '; <a href="#/verify">verify your ID</a> first' : '') + '.</p></section>';
     }
-    return shell('subs', '<div class="page narrow r">' + creator + '<div class="page-head"><div><h1 class="title">Subscriptions</h1><div class="subtitle">' + n + ' active · ' + U.money(total) + '/month</div></div><a class="btn btn-line btn-sm" href="#/discover">Find more bettors</a></div>' +
+    return shell('subs', '<div class="page narrow r">' + creator + '<div class="page-head"><div><h1 class="title">Subscriptions</h1><div class="subtitle">' + n + ' active · ' + U.money(total) + '/month</div></div><div style="display:flex;gap:8px;flex-wrap:wrap">' + (API.on() && u.role !== 'bettor' ? '<button class="btn btn-line btn-sm" data-act="portal">Manage billing</button>' : '') + '<a class="btn btn-line btn-sm" href="#/discover">Find more bettors</a></div></div>' +
       (handles.length ? '<div class="grid-cards">' + cards + '</div>' : '<div class="panel empty"><p style="margin:0">You’re not subscribed to anyone yet.</p><a class="btn btn-gold" href="#/discover">Discover bettors</a></div>') + '</div>');
   }
 
@@ -625,6 +626,63 @@
       st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.role) + '</td><td>' + (x.role === 'admin' ? '—' : esc(x.verify) + (x.idState ? ' (' + esc(x.idState) + ')' : '')) + '</td><td>' + (x.lastLoc ? esc(x.lastLoc.code) + ' · ' + U.rel(x.lastLoc.at) + (x.lastLoc.how === 'demo' ? ' (demo pick)' : '') : '—') + '</td><td>' + (x.strikes || 0) + '</td><td>' + (x.banned ? '<span class="badge lost">BANNED</span>' : '<span class="badge outline">Active</span>') + '</td></tr>').join('') + '</tbody></table></div></div>');
   }
 
+  // ---------- real payments (server/) ----------
+  async function realCheckout(el, h) {
+    el.disabled = true; el.textContent = 'Opening secure checkout…';
+    try {
+      // Dev servers only: tell the server the demo ID + location checks passed. Real vendors report these to the server directly.
+      await API.call('/api/dev/checks', { state: ui.locOk.code }).catch(() => {});
+      const r = await API.call('/api/fan/checkout', { handle: h });
+      location.href = r.url; // Stripe Checkout
+    } catch (x) {
+      el.disabled = false; el.textContent = 'Try again';
+      const m = document.querySelector('.modal p'); if (m) m.textContent = x.message; else U.toast(x.message);
+    }
+  }
+  // Back from Stripe Checkout. Access is turned on by the server's webhook, so wait for it to show up.
+  async function confirmCheckout(h) {
+    if (confirmCheckout.busy) return; confirmCheckout.busy = true;
+    U.toast('Payment received. Turning on your subscription…');
+    for (let i = 0; i < 8; i++) {
+      try {
+        const subs = await API.call('/api/fan/subscriptions');
+        const hit = subs.find((x) => x.handle.toLowerCase() === h.toLowerCase() && ['active', 'trialing'].indexOf(x.status) >= 0);
+        if (hit) {
+          S.subscribe(hit.handle); const rec = S.mySubs()[hit.handle]; if (rec) { rec.renews = hit.currentPeriodEnd; rec.price = hit.amount / 100; rec.stripe = hit.id; S.save(); }
+          confirmCheckout.busy = false; U.toast('Subscribed to ' + hit.handle); go('#/u/' + hit.handle); return;
+        }
+      } catch (x) { /* keep waiting */ }
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    confirmCheckout.busy = false;
+    U.toast('Your payment went through. It can take a minute to show up; refresh shortly.');
+  }
+  function viewPayouts(params) {
+    const block = bettorOnly('#/settings/payouts'); if (block) return block;
+    const head = '<div class="page-head"><div><h1 class="title">Payouts</h1><div class="subtitle">You keep 80% of every subscription. Stripe sends it to your bank.</div></div></div>';
+    if (!API.on()) {
+      return shell('', '<div class="page slim r">' + head + '<div class="panel" style="display:flex;flex-direction:column;gap:12px"><b>Demo mode</b><p style="margin:0" class="muted">In the live site, this page connects your bank through Stripe: you confirm your identity, add a bank account and tax info once, and payouts arrive automatically. Chalk &amp; Gold never sees your bank details.</p></div></div>');
+    }
+    const note = params.done ? '<div class="banner" style="margin-bottom:16px">' + I.check(18) + '<div>Thanks! Stripe is checking your details. This usually takes a few minutes.</div></div>' : params.refresh ? '<div class="banner warn" style="margin-bottom:16px">' + I.shield(18) + '<div>That setup link expired. Start again below; your progress was saved.</div></div>' : '';
+    return shell('', '<div class="page slim r">' + head + note + '<div class="panel" id="payouts-box" style="display:flex;flex-direction:column;gap:14px"><p class="muted" style="margin:0">Checking your payout status…</p></div>' +
+      '<p class="muted" style="font-size:13px;margin-top:16px">Payouts are handled by Stripe. You’ll confirm your identity, add a bank account and give tax info once. Stripe sends your 1099 at tax time.</p></div>');
+  }
+  async function payoutsMount() {
+    const box = document.getElementById('payouts-box'); if (!box || !API.on()) return;
+    let s;
+    try { s = await API.call('/api/bettor/status'); }
+    catch (x) { box.innerHTML = '<p class="bad" style="margin:0">' + esc(x.message) + '</p>'; return; }
+    if (!document.body.contains(box)) return;
+    const row = (k, v) => '<div class="kv"><span class="k">' + k + '</span><span>' + v + '</span></div>';
+    const price = me() && S.bettor(me().username) ? S.bettor(me().username).price : null;
+    box.innerHTML =
+      row('Payout account', s.onboarded ? (s.canTakeSubscribers ? '<b class="gold">✓ Ready</b>' : 'In review' + (s.openRequirements ? ' · ' + s.openRequirements + ' item(s) to finish' : '')) : 'Not set up') +
+      row('Monthly price on Stripe', s.price ? U.money(s.price) : (price ? 'Not synced yet. <a href="#/settings/price">Save your price</a>' : 'Not set')) +
+      (s.pendingPrice ? row('Price change', U.money(s.pendingPrice.price) + ' from ' + U.day(s.pendingPrice.effectiveAt)) : '') +
+      (!s.onboarded || !s.canTakeSubscribers ? '<button class="btn btn-gold" data-act="payouts-connect">' + (s.onboarded ? 'Finish setup' : 'Set up payouts') + '</button>' : '') +
+      (s.onboarded ? '<button class="btn btn-line" data-act="payouts-dashboard">Open my Stripe dashboard</button>' : '');
+  }
+
   // ---------- policy pages ----------
   function overLimit(h) {
     const u = me(); const lim = S.rgLimit(u); if (!lim) return false;
@@ -708,6 +766,7 @@
     else if (a === 'post') { html = viewPost(); title = 'Post a slip · Chalk & Gold'; }
     else if (a === 'settings' && b === 'profile') html = viewEditProfile();
     else if (a === 'settings' && b === 'price') html = viewPrice();
+    else if (a === 'settings' && b === 'payouts') { html = viewPayouts(params); title = 'Payouts \u00b7 Chalk & Gold'; }
     else if (a === 'settings' && b === 'books') { html = viewBooks(); title = 'My sportsbooks \u00b7 Chalk & Gold'; }
     else if (a === 'verify') html = viewVerify(params);
     else if (a === 'invite') html = viewInvite();
@@ -720,6 +779,8 @@
     app.innerHTML = html;
     if (a === 'signup') signupCheck();
     if (a === 'legal') legalMount(b);
+    if (a === 'settings' && b === 'payouts') payoutsMount();
+    if (a === 'u' && params.subscribed && params.session_id && API.on()) confirmCheckout(b);
     const msgs = document.getElementById('msgs'); if (msgs) msgs.scrollTop = msgs.scrollHeight;
     if (!render.keepScroll) window.scrollTo(0, 0);
     render.keepScroll = false;
@@ -824,6 +885,22 @@
       S.contact({ topic: t, email: e, message: m.slice(0, 2000) });
       document.getElementById('contact-form').innerHTML = '<div class="banner">' + I.check(18) + '<div>Thanks, we got your message. Demo: nothing is emailed. In the live site we reply within 2 business days.</div></div>';
     },
+    'payouts-connect': async (el) => {
+      el.disabled = true; el.textContent = 'Opening Stripe…';
+      try { const r = await API.call('/api/bettor/connect', {}); location.href = r.url; }
+      catch (x) { el.disabled = false; el.textContent = 'Set up payouts'; U.toast(x.message); }
+    },
+    'payouts-dashboard': async (el) => {
+      el.disabled = true;
+      try { const r = await API.call('/api/bettor/dashboard', {}); window.open(r.url, '_blank', 'noopener'); }
+      catch (x) { U.toast(x.message); }
+      el.disabled = false;
+    },
+    portal: async (el) => {
+      el.disabled = true;
+      try { const r = await API.call('/api/fan/portal', {}); location.href = r.url; }
+      catch (x) { el.disabled = false; U.toast(x.status === 400 ? 'No paid subscriptions yet.' : x.message); }
+    },
     'legal-jump': (el) => { const t = document.getElementById(el.dataset.v); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
     'reset-yes': async () => { await S.reset(); Object.assign(ui, { post: null, verify: null, price: null, edit: null, signup: { role: 'fan' } }); U.toast('Demo data reset'); go('#/'); },
     'close-modal': () => { U.closeModal(); if (ui.tailDirty) { ui.tailDirty = false; rerender(); } },
@@ -861,6 +938,7 @@
       if (me().verify !== 'verified') { go('#/verify'); return; }
       if (overLimit(h)) return;
       if (!ui.locOk || ui.locOk.h !== h || Date.now() - ui.locOk.at > 10 * 60e3) { locIntro(h, el.dataset.mode || 'pay'); return; }
+      if (API.on()) { realCheckout(el, h); return; }
       S.subscribe(h); const rec = S.mySubs()[h]; if (rec) { rec.locState = ui.locOk.code; rec.locAt = ui.locOk.at; S.save(); }
       ui.locOk = null; U.closeModal();
       U.toast((el.dataset.mode === 'resub' ? 'Resubscribed to ' : 'Subscribed to ') + h);
@@ -889,8 +967,13 @@
     'price-step': (el) => { ui.price.price = Math.max(5, Math.min(100, ui.price.price + +el.dataset.v)); rerender(); },
     'price-set': (el) => { ui.price.price = +el.dataset.v; rerender(); },
     'price-mode': (el) => { ui.price.mode = el.dataset.v; rerender(); },
-    'price-save': () => {
+    'price-save': async (el) => {
       const p = ui.price; const c = M.checkText(p.msg); if (!c.ok) { document.getElementById('pr-err').textContent = c.msg; return; }
+      if (API.on()) {
+        el.disabled = true;
+        try { await API.call('/api/bettor/price', { price: p.price }); }
+        catch (x) { el.disabled = false; document.getElementById('pr-err').textContent = x.message; return; }
+      }
       S.changePrice(p.h, p.price, p.mode, p.msg.trim()); ui.price = null;
       U.toast(p.mode === 'all' ? 'Price updated. Subscribers were notified.' : 'Price updated for new subscribers'); go('#/u/' + p.h);
     },

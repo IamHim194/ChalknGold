@@ -85,7 +85,7 @@ Everything is stored in the browser's `localStorage` (`js/store.js`). That's fin
 
 ## Payments server (server/)
 
-The `server/` folder is the start of the real backend: Stripe Connect (bettor payouts), Billing + Checkout (fan subscriptions), Customer Portal, Stripe Tax and webhooks. It runs in Stripe test mode. See `server/README.md`. The website above still runs as a demo until real logins are connected.
+The `server/` folder is the start of the real backend: Stripe Connect (bettor payouts), Billing + Checkout (fan subscriptions), Customer Portal, Stripe Tax and webhooks. It runs in Stripe test mode. Set `apiBase` in `js/config.js` (or the `chalkngold.apiBase` browser setting) to connect the site's Subscribe, Payouts and Manage billing buttons to it. See `server/README.md`.
 
 ## Files
 
@@ -99,6 +99,8 @@ js/location.js      device location check at payment
 js/state-shapes.js  US state borders (us-atlas, US Census data, ISC license), loaded only at payment
 js/moderation.js    username / text / password / age rules
 js/legal.js         policy page text and company details (fill these in)
+js/config.js        site settings (payments server URL)
+js/api.js           talks to the payments server when one is set
 js/store.js         demo data store (localStorage)
 js/ui.js            icons, logo, formatting, odds math, modal, toast
 js/app.js           router and every screen
