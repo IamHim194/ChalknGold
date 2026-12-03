@@ -288,7 +288,10 @@ content.post('/admin/test-email', requireAdmin, async (req, res) => {
     });
   } catch (e) {
     console.error('test email failed', e.message);
-    return bad(res, 'Could not send: ' + e.message, 502);
+    let why = e.message;
+    if (/ETIMEDOUT|ECONNREFUSED|ECONNRESET|Greeting never received|Connection timeout/i.test(why)) why = 'The server couldn’t reach the email service. On Railway this means SMTP is blocked: the workspace must be on Pro (then redeploy), or use RESEND_API_KEY instead.';
+    else if (/Invalid login|Username and Password not accepted|535/i.test(why)) why = 'Google rejected the login. SMTP_USER must be your full address and SMTP_PASS the 16-letter App Password (no spaces), not your normal password.';
+    return bad(res, 'Could not send: ' + why, 502);
   }
   res.json({ ok: true, mode, to });
 });
