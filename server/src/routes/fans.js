@@ -47,18 +47,27 @@ fans.post('/checkout', requireUser, async (req, res) => {
 
   const customer = await ensureCustomer(req.user);
   const session = await stripe.checkout.sessions.create({
+    ui_mode: 'hosted_page', // Stripe-hosted page (SDK 21+ name; older SDKs use 'hosted')
     mode: 'subscription',
     customer,
-    customer_update: { address: 'auto', name: 'auto' }, // Stripe Tax needs the billing address
+    customer_update: { address: 'auto', name: 'auto' },
     line_items: [{ price: b.priceId, quantity: 1 }],
     subscription_data: {
       application_fee_percent: config.feePercent, // we keep 20%, the bettor gets the rest
       transfer_data: { destination: b.accountId },  // destination charge: Chalk & Gold is the seller of record
       metadata: { chalkngold_handle: handle, chalkngold_user: req.user.username },
     },
-    automatic_tax: { enabled: true, liability: { type: 'self' } }, // platform collects sales tax (confirm with your tax advisor)
+    // Settings from Checkout Studio:
+    billing_address_collection: 'auto',
+    phone_number_collection: { enabled: false },
+    automatic_tax: { enabled: false }, // sales tax off (set in Checkout Studio); see STRIPE_INTEGRATION_TODO.md
+    allow_promotion_codes: false,
+    payment_method_collection: 'always',
+    submit_type: 'auto',
+    saved_payment_method_options: { payment_method_save: 'enabled' },
+    integration_identifier: 'hosted_web_0002',
+    origin_context: 'web',
     client_reference_id: req.user.username,
-    integration_identifier: tag(),
     success_url: `${config.appUrl}/#/u/${encodeURIComponent(handle)}?subscribed=1&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${config.appUrl}/#/u/${encodeURIComponent(handle)}/subscribe`,
   });
