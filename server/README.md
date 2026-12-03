@@ -33,7 +33,7 @@ Tests (use a test key): `npm test`. Tax status: `npm run check-tax`.
 ## Accounts and data
 
 - **Logins are real.** Passwords are hashed with scrypt. A login sets an httpOnly `cng_sid` cookie (Secure in production) that lasts 30 days, and the server stores only a hash of it. After 5 wrong passwords a username is locked for 3 minutes.
-- **Email confirmation and password reset** send one-time links (48 hours and 1 hour). Without SMTP settings they're saved to `data/outbox.json`.
+- **Email confirmation and password reset** send one-time links (48 hours and 1 hour). Email goes through Resend (`RESEND_API_KEY`, works on Railway Hobby, which blocks SMTP) or SMTP (`SMTP_HOST`). With neither, emails are saved to `data/outbox.json`. Admins can check it with **Admin → Send test email**.
 - **Everything lives in one SQLite file** (`DB_PATH`, default `data/chalkngold.db`, built into Node 22). That covers accounts, slips, chat, pins, reactions, reports, subscriptions and price notices. An old `data/db.json` is moved in once. Back the file up (copy it while the server is stopped, or use `sqlite3 .backup`).
 - **Paid picks never leave the server** for non-members: they get the slip's odds with the legs, note and photo removed.
 - **Site rules run on the server too:** the word filter, username and password rules, age and state limits.

@@ -1,5 +1,7 @@
-// Sends account emails. With SMTP settings in .env it really sends (Google Workspace, or any email service).
-// Without them (development), emails are saved to data/outbox.json and printed, so nothing goes out by accident.
+// Sends account emails. Three ways, first one configured wins:
+// 1. RESEND_API_KEY: Resend's HTTPS API (works on Railway Hobby, which blocks normal SMTP email ports).
+// 2. SMTP_HOST: any SMTP server (Google Workspace etc.). Needs a host that allows SMTP.
+// 3. Neither (development): emails are saved to data/outbox.json and printed, so nothing goes out by accident.
 import nodemailer from 'nodemailer';
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 
@@ -10,7 +12,22 @@ const OUTBOX = new URL('../data/outbox.json', import.meta.url);
 
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const RESEND_KEY = process.env.RESEND_API_KEY;
+export const mailMode = () => (RESEND_KEY ? 'resend' : transport ? 'smtp' : 'outbox');
+
+async function sendResend({ to, subject, text, html }) {
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${RESEND_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: FROM, to: [to], subject, text, html }),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Resend said ${r.status}: ${data.message || data.name || 'unknown error'}`);
+  return { id: data.id };
+}
+
 export async function sendMail({ to, subject, text, html }) {
+  if (RESEND_KEY) return sendResend({ to, subject, text, html });
   if (transport) return transport.sendMail({ from: FROM, to, subject, text, html });
   const dir = new URL('../data/', import.meta.url); if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   const box = existsSync(OUTBOX) ? JSON.parse(readFileSync(OUTBOX, 'utf8')) : [];

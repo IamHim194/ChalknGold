@@ -638,6 +638,7 @@
       '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Open reports (' + reports.length + ')</h2>' +
       (reports.length ? '<div class="panel scroll-x"><table class="tbl"><thead><tr><th>When</th><th>What</th><th>Reason</th><th>From</th><th></th></tr></thead><tbody>' + reports.map(reportRow).join('') + '</tbody></table></div>' : '<div class="panel muted">No open reports. Use any Report button to try this out.</div>') +
       '<p class="muted" style="font-size:13px">Strike rule in this demo: 3 strikes and the account is banned. The plan still has to settle the real rule.</p>' +
+      (S.live ? '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Email</h2><div class="panel" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="muted" style="flex:1;min-width:200px">Send a test email to your own address to check that confirmation and reset emails go out.</span><button class="btn btn-sm btn-gold" data-act="admin-test-email">Send test email</button></div>' : '') +
       '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Accounts</h2><div class="panel scroll-x"><table class="tbl"><thead><tr><th>User</th><th>State</th><th>Type</th><th>ID</th><th>Last pay location</th><th>Strikes</th><th>Status</th></tr></thead><tbody>' +
       st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.role) + '</td><td>' + (x.role === 'admin' ? '—' : esc(x.verify) + (x.idState ? ' (' + esc(x.idState) + ')' : '')) + '</td><td>' + (x.lastLoc ? esc(x.lastLoc.code) + ' · ' + U.rel(x.lastLoc.at) + (x.lastLoc.how === 'demo' ? ' (demo pick)' : '') : '—') + '</td><td>' + (x.strikes || 0) + '</td><td>' + (x.banned ? '<span class="badge lost">BANNED</span>' : '<span class="badge outline">Active</span>') + '</td></tr>').join('') + '</tbody></table></div></div>');
   }
@@ -1048,7 +1049,15 @@
     'admin-verify': (el) => { S.setVerify(el.dataset.user, el.dataset.v); if (el.dataset.v === 'verified') { S.state.verifiedAt = Date.now(); S.save(); } U.toast(el.dataset.v === 'verified' ? '@' + el.dataset.user + ' is verified' : 'ID rejected. They can try again.'); rerender(); },
     'admin-remove': (el) => { S.adminReport(el.dataset.id, 'remove'); U.toast('Removed'); rerender(); },
     'admin-strike': (el) => { const res = S.adminReport(el.dataset.id, 'strike', el.dataset.user); if (res) U.toast('@' + el.dataset.user + ': ' + res); rerender(); },
-    'admin-dismiss': (el) => { S.adminReport(el.dataset.id, 'dismiss'); rerender(); }
+    'admin-dismiss': (el) => { S.adminReport(el.dataset.id, 'dismiss'); rerender(); },
+    'admin-test-email': async (el) => {
+      el.disabled = true;
+      try {
+        const r = await window.CNG_API.call('/api/admin/test-email', {});
+        U.toast(r.mode === 'outbox' ? 'Email isn’t set up on the server yet (saved, not sent).' : 'Sent to ' + r.to + '. Check your inbox and spam folder.');
+      } catch (e) { U.toast(e.message); }
+      el.disabled = false;
+    }
   };
 
   document.addEventListener('click', (e) => {

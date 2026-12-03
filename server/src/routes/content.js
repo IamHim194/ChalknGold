@@ -9,7 +9,7 @@ import { checkText } from '../moderation.js';
 import { publicMe } from './accounts.js';
 import { firstNewRenewal } from './bettors.js';
 import { stripe } from '../stripe.js';
-import { sendMail } from '../mailer.js';
+import { sendMail, mailMode } from '../mailer.js';
 
 export const content = Router();
 const big = express.json({ limit: '1mb' }); // slips and profiles can carry one photo
@@ -273,4 +273,22 @@ content.post('/admin/verify', requireAdmin, (req, res) => {
   if (v === 'verified') u.verifiedAt = Date.now();
   save();
   res.json({ ok: true });
+});
+
+// Admin: send a test email to yourself, to check email works on the live server.
+content.post('/admin/test-email', requireAdmin, async (req, res) => {
+  const to = req.user.email;
+  if (!to) return bad(res, 'Your account has no email address.');
+  const mode = mailMode();
+  try {
+    await sendMail({
+      to, subject: 'Chalk & Gold test email',
+      text: 'If you can read this, the Chalk & Gold server can send email. Confirmation, password reset and price-change emails will arrive like this one.',
+      html: '<p>If you can read this, the Chalk &amp; Gold server can send email.</p><p>Confirmation, password reset and price-change emails will arrive like this one.</p>',
+    });
+  } catch (e) {
+    console.error('test email failed', e.message);
+    return bad(res, 'Could not send: ' + e.message, 502);
+  }
+  res.json({ ok: true, mode, to });
 });
