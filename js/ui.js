@@ -39,10 +39,9 @@
     const k = 'lg' + (++logoN);
     return '<span class="logo" role="img" aria-label="Chalk N Gold"><span aria-hidden="true">CHALK</span>' +
       '<svg aria-hidden="true" width="1.25em" height="1.25em" viewBox="0 0 120 120"><defs><linearGradient id="g' + k + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF6D2"/><stop offset=".35" stop-color="#F2D675"/><stop offset=".65" stop-color="#D4AF37"/><stop offset="1" stop-color="#8C6B1F"/></linearGradient>' +
-      '<filter id="f' + k + '" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -1.2 1.3" result="g"/><feComposite in="SourceGraphic" in2="g" operator="in"/></filter>' +
       '<clipPath id="n' + k + '"><text x="60" y="104" text-anchor="middle" font-family="Rye, serif" font-size="118">N</text></clipPath>' +
       '<clipPath id="w' + k + '"><path d="M-10 130 L-10 66 C4 58 12 72 24 65 C36 58 42 72 54 64 C66 56 72 71 84 63 C96 56 102 70 114 62 C120 58 126 63 130 61 L130 130 Z"/></clipPath></defs>' +
-      '<text x="60" y="104" text-anchor="middle" font-family="Rye, serif" font-size="118" fill="#EDEDED" filter="url(#f' + k + ')">N</text>' +
+      '<text x="60" y="104" text-anchor="middle" font-family="Rye, serif" font-size="118" fill="#EDEDED">N</text>' +
       '<g clip-path="url(#n' + k + ')"><g clip-path="url(#w' + k + ')"><rect x="-10" y="-10" width="140" height="140" fill="url(#g' + k + ')"/></g>' +
       '<path d="M20 66 C18 58 24 54 21 46 M56 64 C58 56 52 52 55 43 M88 63 C86 55 92 51 89 42" fill="none" stroke="url(#g' + k + ')" stroke-width="4" stroke-linecap="round"/></g></svg>' +
       '<span class="gold-word" aria-hidden="true">GOLD</span></span>';
