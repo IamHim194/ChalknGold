@@ -361,3 +361,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 2px; }
 .emoji-grid button { height: 40px; border: 0; border-radius: 10px; background: transparent; font-size: 22px; cursor: pointer; }
 .emoji-grid button:hover, .emoji-grid button:focus-visible { background: #232833; }
+.react-emo { font-size: 16px; line-height: 1; }
+.react[aria-pressed="true"] { border-color: var(--gold); background: #2A230F; }
+.react-add { position: relative; display: inline-flex; }
+.emoji-pop { position: absolute; left: 0; right: auto; top: calc(100% + 8px); bottom: auto; width: min(320px, 80vw); }

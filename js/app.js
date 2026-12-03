@@ -365,8 +365,11 @@
     if (!rooms.some((x) => x.handle === b.handle)) rooms.push(b);
     const roomList = '<aside class="rooms"><div class="lab" style="padding:4px 8px">Rooms</div>' + rooms.map((x) => '<a href="#/u/' + esc(x.handle) + '/chat"' + (x.handle === b.handle ? ' aria-current="page"' : '') + '>' + U.avatar(x, 36) + '<span style="flex:1;font-weight:600;font-size:14px">' + (isOwner(x.handle) ? 'Your room' : esc(x.handle)) + '</span></a>').join('') + '</aside>';
     const pin = S.pin(b.handle);
-    const reactBtn = (k, label, base) => { const key = 'pin:' + b.handle + ':' + (pin ? pin.at : '') + ':' + k; const on = S.reacted(key); return '<button class="react" aria-pressed="' + on + '" data-act="react" data-key="' + esc(key) + '"' + (member ? '' : ' disabled') + '>' + label + ' ' + (base + (on ? 1 : 0)) + '</button>'; };
-    const pinned = pin ? '<section class="pinned" aria-label="Pinned message"><div class="lab2">' + I.pin(14) + ' Pinned · ' + esc(b.handle) + ' · ' + U.clock(pin.at) + '</div><div style="font-size:16px;line-height:1.5;overflow-wrap:anywhere">' + esc(pin.text) + '</div><div class="reacts">' + reactBtn('fire', 'Fire', pin.reacts.fire) + reactBtn('money', 'Money', pin.reacts.money) + reactBtn('tail', 'Tailing', pin.reacts.tail) + '</div></section>' : '';
+    const pinBase = 'pin:' + b.handle + ':' + (pin ? pin.at : '');
+    const reactBtn = (k, label, base) => { const key = pinBase + ':' + k; const on = S.reacted(key); const emo = { fire: '🔥', money: '💰', tail: '🎯' }[k]; return '<button class="react" aria-pressed="' + on + '" aria-label="' + label + ', ' + (base + (on ? 1 : 0)) + '" title="' + label + '" data-act="react" data-key="' + esc(key) + '"' + (member ? '' : ' disabled') + '><span class="react-emo">' + emo + '</span>' + (k === 'tail' ? ' Tailing' : '') + ' ' + (base + (on ? 1 : 0)) + '</button>'; };
+    const extras = ((S.state.pinEmojis || {})[pinBase] || []).map((e) => { const key = pinBase + ':e:' + e; const on = S.reacted(key); return '<button class="react" aria-pressed="' + on + '" aria-label="' + e + ', ' + (on ? 1 : 0) + '" data-act="pin-react" data-key="' + esc(key) + '" data-base="' + esc(pinBase) + '" data-v="' + e + '"' + (member ? '' : ' disabled') + '><span class="react-emo">' + e + '</span> ' + (on ? 1 : 0) + '</button>'; }).join('');
+    const addReact = member ? '<span class="react-add"><button class="react" data-act="pin-emoji-toggle" aria-label="Add a reaction" aria-expanded="false" aria-controls="pin-emoji-panel">➕ <span class="react-emo">😀</span></button>' + emojiPanel('pin-emoji-panel', 'pin-emoji-add', pinBase) + '</span>' : '';
+    const pinned = pin ? '<section class="pinned" aria-label="Pinned message"><div class="lab2">' + I.pin(14) + ' Pinned · ' + esc(b.handle) + ' · ' + U.clock(pin.at) + '</div><div style="font-size:16px;line-height:1.5;overflow-wrap:anywhere">' + esc(pin.text) + '</div><div class="reacts">' + reactBtn('fire', 'Fire', pin.reacts.fire) + reactBtn('money', 'Money', pin.reacts.money) + reactBtn('tail', 'Tailing', pin.reacts.tail) + extras + addReact + '</div></section>' : '';
     const msgs = S.messages(b.handle).map((m) => {
       const host = m.user === b.handle;
       const who = S.bettor(m.user);
@@ -632,11 +635,12 @@
     ['Sports', '🏈 🏀 ⚾ 🏒 ⚽ 🥊 🥋 🎾 ⛳ 🏆 🥇 🏟️ 📣 ⏱️'],
     ['Betting', '💰 💵 🤑 💸 📈 📉 🎯 🔒 🍀 🎲 ✅ ❌ 🐐 🚀 🧊 🪙']
   ];
-  function emojiPanel() {
-    return '<div class="emoji-panel" id="emoji-panel" role="group" aria-label="Emoji" hidden>' + EMOJI.map(([name, list]) =>
-      '<div class="emoji-group"><div class="lab">' + name + '</div><div class="emoji-grid">' + list.split(' ').map((e) => '<button type="button" data-act="emoji-pick" data-v="' + e + '" aria-label="' + e + '">' + e + '</button>').join('') + '</div></div>').join('') + '</div>';
+  function emojiPanel(id, act, base) {
+    id = id || 'emoji-panel';
+    return '<div class="emoji-panel' + (id === 'emoji-panel' ? '' : ' emoji-pop') + '" id="' + id + '" role="group" aria-label="Emoji" hidden>' + EMOJI.map(([name, list]) =>
+      '<div class="emoji-group"><div class="lab">' + name + '</div><div class="emoji-grid">' + list.split(' ').map((e) => '<button type="button" data-act="' + (act || 'emoji-pick') + '" data-v="' + e + '"' + (base ? ' data-base="' + esc(base) + '"' : '') + ' aria-label="' + e + '">' + e + '</button>').join('') + '</div></div>').join('') + '</div>';
   }
-  function emojiClose() { const p = document.getElementById('emoji-panel'), b = document.querySelector('.emoji-btn'); if (p) p.hidden = true; if (b) b.setAttribute('aria-expanded', 'false'); }
+  function emojiClose() { document.querySelectorAll('.emoji-panel').forEach((p) => { p.hidden = true; }); document.querySelectorAll('[aria-controls$="emoji-panel"]').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
 
   // ---------- real payments (server/) ----------
   async function realCheckout(el, h) {
@@ -914,6 +918,19 @@
       catch (x) { el.disabled = false; U.toast(x.status === 400 ? 'No paid subscriptions yet.' : x.message); }
     },
     'emoji-toggle': (el) => { const p = document.getElementById('emoji-panel'); p.hidden = !p.hidden; el.setAttribute('aria-expanded', String(!p.hidden)); if (!p.hidden) { const f = p.querySelector('button'); if (f) f.focus(); } },
+    'pin-emoji-toggle': (el) => { const p = document.getElementById('pin-emoji-panel'); p.hidden = !p.hidden; el.setAttribute('aria-expanded', String(!p.hidden)); if (!p.hidden) { const f = p.querySelector('button'); if (f) f.focus(); } },
+    'pin-emoji-add': (el) => {
+      const base = el.dataset.base, e = el.dataset.v, st = S.state; st.pinEmojis = st.pinEmojis || {};
+      const list = st.pinEmojis[base] = st.pinEmojis[base] || [];
+      if (list.indexOf(e) < 0) { if (list.length >= 8) { U.toast('That’s the most reactions a pin can have'); return; } list.push(e); }
+      if (!S.reacted(base + ':e:' + e)) S.toggleReact(base + ':e:' + e); else S.save();
+      rerender();
+    },
+    'pin-react': (el) => {
+      const on = S.toggleReact(el.dataset.key);
+      if (!on) { const list = (S.state.pinEmojis || {})[el.dataset.base] || []; const i = list.indexOf(el.dataset.v); if (i >= 0) list.splice(i, 1); S.save(); } // demo: you were the only one, so the chip goes away
+      rerender();
+    },
     'emoji-pick': (el) => {
       const inp = document.getElementById('chat-in'); if (!inp) return;
       const v = el.dataset.v, a = inp.selectionStart != null ? inp.selectionStart : inp.value.length, z = inp.selectionEnd != null ? inp.selectionEnd : a;
