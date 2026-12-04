@@ -224,7 +224,7 @@
     const c = ui.upcoming[sport];
     if (c && (c.loading || Date.now() - c.at < 300e3)) return c.list;
     ui.upcoming[sport] = { loading: true, list: c ? c.list : null };
-    Promise.resolve(S.games ? (sport === 'all' ? S.games('', 7, 30, 4) : S.games(sport, 7, 24)) : []).then((list) => { ui.upcoming[sport] = { at: Date.now(), list: list || [] }; })
+    Promise.resolve(S.games ? (sport === 'all' ? S.games('', 7, 48, 4) : S.games(sport, 7, 24)) : []).then((list) => { ui.upcoming[sport] = { at: Date.now(), list: list || [] }; })
       .catch(() => { ui.upcoming[sport] = { at: Date.now(), list: [] }; })
       .then(() => { const p = parse().parts; if (!p.length || p[0] === 'discover') rerender(); });
     return ui.upcoming[sport].list;
