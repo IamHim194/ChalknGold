@@ -923,7 +923,7 @@
     const pay = won ? 'Paid ' + U.money(sl.stake * dec) : lost ? 'Lost ' + U.money(sl.stake) : sl.result === 'push' ? 'Refunded ' + U.money(sl.stake) : 'To win ' + U.money(sl.stake * (dec - 1));
     c.font = '700 42px Inter'; c.fillStyle = won ? WON : lost ? LOST : INK; c.textAlign = 'right'; c.fillText(pay, ix + iw, y + 72); c.textAlign = 'left';
 
-    // CASHED rubber stamp across a winning ticket (same look as the .cashed stamp on the site)
+    // CASHED rubber stamp across a winning ticket (same look as .cashed-stamp on the feed cards)
     if (won) {
       c.save(); c.translate(sx + sw - 250, sy + slipPad + slipTopH + legsH / 2 + 10); c.rotate(-0.16);
       c.font = '86px Rye'; const tw = c.measureText('CASHED').width, bw2 = tw + 80, bh = 128;
