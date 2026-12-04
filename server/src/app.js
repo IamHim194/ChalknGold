@@ -1,7 +1,10 @@
 // Express app (exported separately from index.js so tests can start it on any port).
 import express from 'express';
 import { config } from './config.js';
-import { db, save } from './db.js';
+import { readFileSync } from 'node:fs';
+import { db, save, findUser } from './db.js';
+import { bettorRecords, emptyRecord } from './records.js';
+import { esc } from './mailer.js';
 import { requireUser } from './auth.js';
 import { webhooks } from './routes/webhooks.js';
 import { bettors } from './routes/bettors.js';
@@ -40,6 +43,32 @@ app.get('/js/config.js', (req, res) => res.type('application/javascript').set('C
 // maxAge 0: browsers re-check each time (cheap with ETags), so updates show right away.
 for (const dir of ['css', 'js', 'brand']) app.use('/' + dir, express.static(site + dir, { maxAge: 0 }));
 app.get('/', (req, res) => res.set('Cache-Control', 'no-cache').sendFile(site + 'index.html'));
+
+// Bettor share links: chalkngold.com/u/SharpSam (and the short chalkngold.com/sharpsam) open that bettor's profile.
+// The page is the normal site with the link preview (X, iMessage, Discord...) filled in for that bettor.
+const indexHtml = () => readFileSync(site + 'index.html', 'utf8');
+function bettorPage(req, res, next) {
+  const u = findUser(String(req.params.handle || ''));
+  if (!u || u.role !== 'bettor' || u.banned || !/^[\w.-]{2,30}$/.test(req.params.handle)) return next();
+  const r = bettorRecords()[u.username] || emptyRecord();
+  const { w, l } = r.record, rate = w + l ? Math.round((w / (w + l)) * 100) : 0;
+  const price = db().bettors[u.username]?.price || db().profiles[u.username]?.price || 10;
+  const url = `${config.appUrl}/u/${encodeURIComponent(u.username)}`;
+  const title = `${u.username} on ChalknGold${u.founding ? ' · Founding Bettor' : ''}`;
+  const desc = (w + l ? `${w}–${l} record · ${rate}% win rate. ` : 'New on ChalknGold. ') + `See ${u.username}'s picks before the game: $${price}/month. 21+.`;
+  const a = (v) => esc(v);
+  const keep = (v) => (m, pre) => pre + a(v); // a function, so a "$" in the text is never read as a pattern
+  const html = indexHtml()
+    .replace('<head>', '<head>\n<base href="/">')
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${a(title)}</title>`)
+    .replace(/(<link rel="canonical" href=")[^"]*/, keep(url))
+    .replace(/(<meta property="og:url" content=")[^"]*/, keep(url))
+    .replace(/(<meta (?:property="og|name="twitter):title" content=")[^"]*/g, keep(title))
+    .replace(/(<meta (?:property="og|name="twitter):description" content=")[^"]*/g, keep(desc))
+    .replace(/(<meta name="description" content=")[^"]*/, keep(desc));
+  res.set('Cache-Control', 'no-cache').type('html').send(html);
+}
+app.get('/u/:handle', bettorPage);
 
 // During development the site may run on another port (APP_URL); allow only that origin, with cookies.
 app.use((req, res, next) => {
@@ -88,6 +117,8 @@ const FRIENDLY = {
   account_creation_losses_collector_unavailable: 'Payouts aren’t switched on for Chalk & Gold yet. We’ll let you know when they are.',
   resource_missing: 'Something about this bettor’s payment setup is missing. Our team has been notified.',
 };
+app.get('/:handle', bettorPage); // after every other route, so it never shadows one
+
 app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   if (err.type && err.type.startsWith('Stripe')) {
     console.error('Stripe error', err.code || err.type, err.message, err.requestId || '');

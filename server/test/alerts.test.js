@@ -147,3 +147,15 @@ test('admin can mark a fan verified in test mode (for test subscriptions)', asyn
   const fanBoot = await call('/api/bootstrap', { j: fan });
   assert.equal(fanBoot.json.testMode, false); // only admins are told
 });
+
+test('bettor share links: /u/Name and /name open the site with that bettor in the link preview', async () => {
+  const r = await fetch(base + '/u/SharpSam'); const html = await r.text();
+  assert.equal(r.status, 200);
+  assert.match(html, /<base href="\/">/);
+  assert.match(html, /<meta property="og:title" content="SharpSam on ChalknGold/);
+  assert.match(html, /See SharpSam&#39;s picks before the game: \$10\/month/); // a "$" in the text stays a "$"
+  assert.equal((await fetch(base + '/sharpsam')).status, 200);
+  assert.equal((await fetch(base + '/u/FanA')).status, 404);   // fans have no public page
+  assert.equal((await fetch(base + '/nobody-here')).status, 404);
+  assert.equal((await fetch(base + '/api/health')).status, 200); // real routes still win
+});

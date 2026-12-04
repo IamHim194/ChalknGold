@@ -153,6 +153,7 @@
     if (sl.result === 'pending' && !owner) actions.push('<button class="btn btn-sm ' + (tailed ? 'btn-line' : 'btn-gold') + '" data-act="tail" data-id="' + esc(sl.id) + '">' + (tailed ? I.check(14) + ' Tailing' : 'Tail this slip') + '</button><span class="muted" style="font-size:13px">' + (sl.tailing + (tailed ? 1 : 0)) + ' tailing</span>' + (sl.shareUrl && bookById(sl.book) ? '<span class="badge outline">' + esc(bookById(sl.book).name) + ' link</span>' : ''));
     if (owner && sl.result === 'pending') actions.push('<span class="muted" style="font-size:13px">Mark result:</span><button class="btn btn-sm btn-line" data-act="grade" data-r="won" data-id="' + esc(sl.id) + '">Won</button><button class="btn btn-sm btn-quiet" data-act="grade" data-r="lost" data-id="' + esc(sl.id) + '">Lost</button><button class="btn btn-sm btn-quiet" data-act="grade" data-r="push" data-id="' + esc(sl.id) + '">Push</button>');
     if (sl.result === 'won') actions.push('<a class="link-btn" href="#/share/' + esc(sl.id) + '">' + (owner ? 'Share your win' : 'Share') + '</a>');
+    else if (owner && canShareSlip(sl)) actions.push('<a class="link-btn" href="#/share/' + esc(sl.id) + '">Share this pick</a>');
     if (!owner) actions.push('<button class="link-btn" data-act="report" data-kind="slip" data-target="' + esc(sl.id) + '" data-handle="' + esc(sl.bettor) + '">Report</button>');
     return '<article class="card">' +
       '<div class="card-head"><a href="#/u/' + esc(b.handle) + '" aria-label="' + esc(b.handle) + '’s profile">' + U.avatar(b, 40) + '</a>' +
@@ -835,17 +836,114 @@
       '<p class="muted" style="font-size:13px;margin-top:14px">Invite tracking starts when the live site launches.</p></div>');
   }
 
+  // ---------- share images ----------
+  // A branded picture of a slip (1080×1350, the size Instagram and X show best), drawn in the browser.
+  // Subscriber-only picks that haven't started stay hidden in the picture, even when the bettor shares them.
+  const profileLink = (b) => SITE + '/u/' + b.handle;
+  const canShareSlip = (sl) => sl && (sl.result === 'won' || (sl.result === 'pending' && sl.startsAt > Date.now() && (isOwner(sl.bettor) || (sl.visibility === 'free' && canSee(sl)))));
+  async function drawShareImage(sl) {
+    const b = S.bettor(sl.bettor), r = recordOf(b), dec = U.slipDec(sl);
+    const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const c = cv.getContext('2d');
+    try { await Promise.all(['56px Rye', '700 150px "Space Grotesk"', '700 44px "Cabin Sketch"', '700 40px Inter', '500 30px Inter'].map((f) => document.fonts.load(f))); } catch (e) { /* system fonts then */ }
+    const GOLD = '#D4AF37', INK = '#F4F1E8', MUTED = '#9AA0A8';
+    const gold = (y0, y1) => { const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, '#FFF1B8'); g.addColorStop(0.45, '#E8C963'); g.addColorStop(1, '#A8842A'); return g; };
+    const rr = (x, y, w, h, rad) => { c.beginPath(); c.moveTo(x + rad, y); c.arcTo(x + w, y, x + w, y + h, rad); c.arcTo(x + w, y + h, x, y + h, rad); c.arcTo(x, y + h, x, y, rad); c.arcTo(x, y, x + w, y, rad); c.closePath(); };
+    const fit = (txt, font, size, maxW) => { let n = size; c.font = font.replace('{}', n); while (c.measureText(txt).width > maxW && n > 18) { n -= 2; c.font = font.replace('{}', n); } let t = txt; while (c.measureText(t).width > maxW && t.length > 3) t = t.slice(0, -2) + '…'; return t; };
+    // background + gold frame
+    c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+    const glow = c.createRadialGradient(W / 2, 330, 40, W / 2, 330, 700); glow.addColorStop(0, 'rgba(212,175,55,.20)'); glow.addColorStop(1, 'rgba(212,175,55,0)'); c.fillStyle = glow; c.fillRect(0, 0, W, H);
+    rr(40, 40, W - 80, H - 80, 44); c.lineWidth = 4; c.strokeStyle = GOLD; c.stroke();
+    // logo
+    c.textBaseline = 'alphabetic'; c.font = '56px Rye'; c.fillStyle = INK; c.fillText('CHALK', 96, 150);
+    let x = 96 + c.measureText('CHALK ').width; c.fillStyle = gold(100, 160); c.fillText('N GOLD', x, 150);
+    // status pill
+    const won = sl.result === 'won', pill = won ? 'CASHED' : 'NEW PICK';
+    c.font = '700 30px Inter'; const pw = c.measureText(pill).width + 56;
+    rr(W - 96 - pw, 98, pw, 64, 32); c.fillStyle = won ? '#1F7A45' : GOLD; c.fill();
+    c.fillStyle = won ? '#E9FFF1' : '#111'; c.textAlign = 'center'; c.fillText(pill, W - 96 - pw / 2, 141); c.textAlign = 'left';
+    // sport + kind
+    c.font = '700 32px Inter'; c.fillStyle = GOLD; c.fillText((U.sport(sl.sport).label + ' · ' + kindLabel(sl)).toUpperCase(), 96, 250);
+    // the big number
+    c.font = '500 30px Inter'; c.fillStyle = MUTED; c.fillText(won ? 'PAYOUT' : 'TO WIN', 96, 320);
+    const big = won ? U.money(sl.stake * dec, true) : U.money(sl.stake * (dec - 1), true);
+    c.fillStyle = gold(330, 470); c.fillText(fit(big, '700 {}px "Space Grotesk"', 150, W - 192), 96, 465);
+    c.font = '500 32px Inter'; c.fillStyle = INK;
+    c.fillText(won ? '+' + U.money(sl.stake * (dec - 1), true) + ' profit · ' + U.slipOdds(sl) + ' · ' + U.money(sl.stake) + ' stake' : U.slipOdds(sl) + ' · ' + U.money(sl.stake) + ' stake · ' + U.startText(sl), 96, 520);
+    // picks
+    const boxY = 570, locked = sl.result === 'pending' && sl.visibility === 'subs';
+    const legs = locked ? [] : sl.legs.slice(0, sl.legs.length > 4 ? 3 : 4); // 4 rows at most, so it never reaches the bettor's name
+    const rowH = 96, rows = locked ? 1 : legs.length + (sl.legs.length > legs.length ? 1 : 0), boxH = rows * rowH + 40;
+    rr(96, boxY, W - 192, boxH, 28); c.fillStyle = '#0D1015'; c.fill(); c.lineWidth = 2; c.strokeStyle = 'rgba(212,175,55,.45)'; c.stroke();
+    let y = boxY + 20;
+    if (locked) {
+      c.font = '700 40px Inter'; c.fillStyle = INK; c.fillText('🔒 Subscriber pick', 136, y + 52);
+      c.font = '500 28px Inter'; c.fillStyle = MUTED; c.fillText('Unlock it on ChalknGold before the game', 136, y + 86);
+    } else {
+      legs.forEach((l) => {
+        const mark = l.result === 'won' ? '✓' : l.result === 'lost' ? '✗' : l.result === 'push' ? 'PUSH' : U.fmtOdds(l.odds);
+        c.font = '700 40px Inter'; const mw = c.measureText(mark).width;
+        c.fillStyle = l.result === 'won' ? '#4ADE80' : l.result === 'lost' ? '#F87171' : GOLD; c.textAlign = 'right'; c.fillText(mark, W - 136, y + 54); c.textAlign = 'left';
+        c.fillStyle = INK; c.fillText(fit(l.pick, '700 {}px "Cabin Sketch"', 44, W - 300 - mw), 136, y + 52);
+        if (l.game) { c.font = '500 26px Inter'; c.fillStyle = MUTED; c.fillText(fit(l.game, '500 {}px Inter', 26, W - 340), 136, y + 86); }
+        y += rowH;
+      });
+      if (sl.legs.length > legs.length) { c.font = '600 30px Inter'; c.fillStyle = MUTED; c.fillText('+ ' + (sl.legs.length - legs.length) + ' more legs', 136, y + 56); }
+    }
+    // recent form, when there's room
+    const form = (last5(b.handle) || []).filter((x) => x === 'won' || x === 'lost' || x === 'push');
+    if (boxY + boxH < 840 && form.length) {
+      c.font = '700 26px Inter'; c.fillStyle = MUTED; c.fillText('LAST ' + form.length, 96, 905);
+      form.forEach((x, i) => { const cx = 250 + i * 76; c.beginPath(); c.arc(cx, 896, 28, 0, Math.PI * 2); c.fillStyle = x === 'won' ? '#1F7A45' : x === 'lost' ? '#7A1F1F' : '#3A3F47'; c.fill();
+        c.fillStyle = '#fff'; c.font = '700 26px Inter'; c.textAlign = 'center'; c.fillText(x === 'won' ? 'W' : x === 'lost' ? 'L' : 'P', cx, 905); c.textAlign = 'left'; });
+    }
+    // bettor
+    const by = 1032, av = 116;
+    c.save(); c.beginPath(); c.arc(96 + av / 2, by + av / 2, av / 2, 0, Math.PI * 2); c.closePath(); c.clip();
+    let drew = false;
+    if (b.photo) { try { const im = new Image(); im.src = b.photo; await im.decode(); c.drawImage(im, 96, by, av, av); drew = true; } catch (e) { /* initials */ } }
+    if (!drew) { c.fillStyle = b.avBg || '#3A2F12'; c.fillRect(96, by, av, av); c.fillStyle = b.avFg || '#E8C963'; c.font = '700 44px Inter'; c.textAlign = 'center'; c.fillText(b.initials || b.handle.slice(0, 2).toUpperCase(), 96 + av / 2, by + av / 2 + 16); c.textAlign = 'left'; }
+    c.restore(); c.lineWidth = 3; c.strokeStyle = GOLD; c.beginPath(); c.arc(96 + av / 2, by + av / 2, av / 2, 0, Math.PI * 2); c.stroke();
+    const nx = 96 + av + 32;
+    const name = fit(b.handle, '700 {}px Inter', 52, 520); c.fillStyle = INK; c.fillText(name, nx, by + 52);
+    let ex = nx + c.measureText(name).width + 18;
+    if (b.founding) { c.font = '700 22px Inter'; const fw = c.measureText('★ FOUNDING').width + 28; rr(ex, by + 16, fw, 44, 22); c.fillStyle = gold(by + 16, by + 60); c.fill(); c.fillStyle = '#1A1405'; c.fillText('★ FOUNDING', ex + 14, by + 46); }
+    c.font = '500 32px Inter'; c.fillStyle = MUTED;
+    c.fillText(r.w + r.l ? r.w + '–' + r.l + (r.p ? '–' + r.p : '') + ' record · ' + r.rate + '% win rate' : 'New on ChalknGold', nx, by + 100);
+    // footer
+    c.fillStyle = 'rgba(212,175,55,.5)'; c.fillRect(96, 1172, W - 192, 2);
+    c.font = '700 36px Inter'; c.fillStyle = GOLD; c.fillText(fit('Tail me → ' + profileLink(b), '700 {}px Inter', 36, W - 192), 96, 1228);
+    c.font = '500 24px Inter'; c.fillStyle = MUTED; c.fillText('21+ · For entertainment only · Gambling problem? Call 1-800-GAMBLER', 96, 1272);
+    return new Promise((res) => cv.toBlob(res, 'image/png'));
+  }
+  function shareCaption(sl) {
+    const b = S.bettor(sl.bettor), dec = U.slipDec(sl), locked = sl.result === 'pending' && sl.visibility === 'subs';
+    const what = locked ? 'a new ' + U.sport(sl.sport).label + ' pick' : sl.legs.map((l) => l.pick).join(' + ');
+    return (sl.result === 'won' ? 'Cashed ' + U.money(sl.stake * dec, true) + ' on ' + what + ' ✅' : (locked ? 'Just posted ' + what + ' for subscribers 🔒' : 'Tonight: ' + what + ' (' + U.slipOdds(sl) + ')')) +
+      '\nFull record + picks: https://' + profileLink(b) + '\n21+ · Bet responsibly';
+  }
   function viewShare(id) {
     const sl = S.slip(id);
-    if (!sl || sl.result !== 'won') return shell('', '<div class="page slim"><div class="panel empty"><h1 class="title">Nothing to share</h1><p style="margin:0">Only winning slips get a share card.</p><a class="btn btn-gold" href="#/">Back home</a></div></div>');
-    const b = S.bettor(sl.bettor), r = recordOf(b), dec = U.slipDec(sl);
-    const link = SITE + '/' + b.handle.toLowerCase();
-    return shell('', '<div class="page slim r"><h1 class="title" style="text-align:center;margin-bottom:20px">' + (isOwner(b.handle) ? 'Share your win' : 'Share this win') + '</h1>' +
-      '<div class="share-card"><div style="display:flex;justify-content:space-between;align-items:center">' + U.logo() + '<span class="cashed">CASHED</span></div>' +
-      '<div class="lab">' + esc(U.sport(sl.sport).label + ' ' + (sl.legs.length > 1 ? 'parlay' : 'straight')) + '</div><div><div class="lab" style="font-size:11px">Payout</div><div class="big">' + U.money(sl.stake * dec) + '</div><div class="muted" style="font-size:13px;margin-top:6px">' + dec.toFixed(2) + 'x · ' + U.money(sl.stake) + ' stake · +' + U.money(sl.stake * (dec - 1)) + ' profit</div></div>' +
-      '<div class="slip">' + sl.legs.map((l) => '<div class="leg"><span class="chalk">' + esc(l.pick) + '</span><span class="chalk o">' + esc(U.fmtOdds(l.odds)) + '</span></div>').join('') + '</div>' +
-      '<div class="list-row">' + U.avatar(b, 40) + '<div class="grow"><div style="font-weight:700">' + esc(b.handle) + '</div><div class="muted" style="font-size:12px">' + r.w + '–' + r.l + ' · ' + r.rate + '% win rate</div></div><div style="text-align:right;font-size:12px"><div class="muted">Tail me on</div><div class="gold" style="font-weight:700">' + esc(link) + '</div></div></div></div>' +
-      '<p class="muted" style="text-align:center;font-size:13px">Every share has the bettor’s link, so new fans land on their profile.</p><div style="display:flex;gap:10px;justify-content:center"><button class="btn btn-gold" data-act="copy" data-v="https://' + esc(link) + '">Copy link</button><a class="btn btn-line" href="#/u/' + esc(b.handle) + '">Back to profile</a></div></div>');
+    if (!canShareSlip(sl)) return shell('', '<div class="page slim"><div class="panel empty"><h1 class="title">Nothing to share</h1><p style="margin:0">You can share winning slips, and your own picks before the game.</p><a class="btn btn-gold" href="#/">Back home</a></div></div>');
+    const b = S.bettor(sl.bettor), key = sl.id + ':' + sl.result + ':' + recordOf(b).w;
+    if (!ui.shareImg || ui.shareImg.key !== key) {
+      if (ui.shareImg && ui.shareImg.url) URL.revokeObjectURL(ui.shareImg.url);
+      ui.shareImg = { key };
+      drawShareImage(sl).then((blob) => { if (ui.shareImg.key !== key) return; ui.shareImg.blob = blob; ui.shareImg.url = URL.createObjectURL(blob); if (parse().parts[0] === 'share') rerender(); })
+        .catch(() => { ui.shareImg.err = true; rerender(); });
+    }
+    const im = ui.shareImg, mine = isOwner(b.handle), cap = shareCaption(sl);
+    const canFiles = !!(im.blob && navigator.canShare && navigator.canShare({ files: [new File([im.blob], 'chalkngold.png', { type: 'image/png' })] }));
+    return shell('', '<div class="page slim r share-page"><h1 class="title" style="text-align:center;margin-bottom:6px">' + (sl.result === 'won' ? (mine ? 'Share your win' : 'Share this win') : 'Share your pick') + '</h1>' +
+      '<p class="muted" style="text-align:center;margin:0 0 18px;font-size:14px">Post it on X, Instagram or your story. Your link is on the picture, so new fans land on your profile.</p>' +
+      '<div class="share-img-wrap">' + (im.url ? '<img class="share-img" src="' + im.url + '" alt="Share picture of this slip">' : '<div class="share-img-loading">' + (im.err ? 'Couldn’t make the picture. Try again.' : 'Making your picture…') + '</div>') + '</div>' +
+      '<div class="share-actions">' + (canFiles ? '<button class="btn btn-gold" data-act="share-img">Share picture</button>' : '') +
+      '<button class="btn ' + (canFiles ? 'btn-line' : 'btn-gold') + '" data-act="save-img"' + (im.url ? '' : ' disabled') + '>Save picture</button>' +
+      '<button class="btn btn-line" data-act="copy" data-v="https://' + esc(profileLink(b)) + '">Copy link</button></div>' +
+      '<div class="field" style="margin-top:18px"><span class="lab">Caption</span><textarea class="input share-cap" readonly rows="3">' + esc(cap) + '</textarea><button class="btn btn-quiet btn-sm" data-act="copy" data-v="' + esc(cap) + '">Copy caption</button></div>' +
+      (sl.result === 'pending' && sl.visibility === 'subs' ? '<p class="muted" style="font-size:13px">Your picks stay hidden in the picture until the game starts, so subscribers keep what they pay for.</p>' : '') +
+      '<p class="muted" style="font-size:12px">Keep it honest: no “guaranteed wins.” If someone pays you to post, add #ad.</p>' +
+      '<div style="text-align:center"><a class="btn btn-quiet btn-sm" href="#/u/' + esc(b.handle) + '">Back to profile</a></div></div>');
   }
 
   // ---------- admin ----------
@@ -1298,6 +1396,8 @@
     forgot: () => { if (S.live) go('#/forgot'); else U.toast('Reset links are emailed in the live site and expire after a short time'); },
     'demo-login': (el) => { document.getElementById('li-u').value = el.dataset.v; document.getElementById('li-p').value = 'chalk2026'; document.querySelector('[data-form="login"]').requestSubmit(); },
     copy: (el) => U.copy(el.dataset.v),
+    'share-img': () => { const im = ui.shareImg; if (!im || !im.blob) return; const f = new File([im.blob], 'chalkngold-slip.png', { type: 'image/png' }); navigator.share({ files: [f] }).catch(() => {}); },
+    'save-img': () => { const im = ui.shareImg; if (!im || !im.url) return; const a = document.createElement('a'); a.href = im.url; a.download = 'chalkngold-slip.png'; document.body.appendChild(a); a.click(); a.remove(); U.toast('Picture saved.'); },
     'leg-add': () => { const prev = ui.post.legs[ui.post.legs.length - 1]; ui.post.legs.push({ pick: '', odds: '', gameId: prev && prev.gameId === 'none' ? 'none' : '' }); rerender(); const ins = document.querySelectorAll('[data-k="pick"]'); ins[ins.length - 1].focus(); },
     'leg-del': (el) => { ui.post.legs.splice(+el.dataset.i, 1); rerender(); },
     'post-vis': (el) => { ui.post.visibility = el.dataset.v; rerender(); },
@@ -1502,6 +1602,9 @@
   window.addEventListener('cng:data', () => { if (!typing() && !document.querySelector('.modal')) rerender(); });
   window.addEventListener('cng:error', (e) => U.toast(e.detail));
   window.addEventListener('cng:toast', (e) => U.toast(e.detail));
+  // Bettor share links (chalkngold.com/u/Name or chalkngold.com/name) open that bettor's profile.
+  { const m = location.pathname.match(/^\/(?:u\/)?([\w.-]{2,30})\/?$/);
+    if (m && S.live && (!location.hash || location.hash === '#' || location.hash === '#/')) history.replaceState(null, '', '/#/u/' + m[1]); }
   if (/[?&]email=confirmed/.test(location.hash)) setTimeout(() => U.toast('Email confirmed. Thanks!'), 300);
   { const m = location.hash.match(/[?&]alerts=(\w+)(?:&b=([^&]+))?/);
     if (m) setTimeout(() => U.toast(m[1] === 'off' ? 'New-slip emails are off. Turn them back on here anytime.' : m[1] === 'muted' ? 'No more emails about ' + decodeURIComponent(m[2] || 'that bettor') + '.' : 'That link didn’t work. You can change emails here after logging in.'), 300); }
