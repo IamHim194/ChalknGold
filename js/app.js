@@ -925,17 +925,20 @@
 
     // CASHED rubber stamp across a winning ticket (same look as .cashed-stamp on the feed cards)
     if (won) {
-      c.save(); c.translate(sx + sw - 250, sy + slipPad + slipTopH + legsH / 2 + 10); c.rotate(-0.16);
+      c.save(); c.translate(sx + sw - 335, sy + slipPad + slipTopH + legsH / 2 + 10); c.rotate(-0.16);
       c.font = '86px Rye'; const tw = c.measureText('CASHED').width, bw2 = tw + 80, bh = 128;
       const stamp = document.createElement('canvas'); stamp.width = bw2 + 20; stamp.height = bh + 20; const t = stamp.getContext('2d');
       const rrs = (x, y, w, h, rad) => { t.beginPath(); t.moveTo(x + rad, y); t.arcTo(x + w, y, x + w, y + h, rad); t.arcTo(x + w, y + h, x, y + h, rad); t.arcTo(x, y + h, x, y, rad); t.arcTo(x, y, x + w, y, rad); t.closePath(); };
-      t.strokeStyle = WON; t.fillStyle = WON; t.lineWidth = 7; rrs(10, 10, bw2, bh, 18); t.stroke(); t.lineWidth = 2.5; rrs(22, 22, bw2 - 24, bh - 24, 12); t.stroke();
+      // metallic gold: a diagonal gradient with bright highlight bands
+      const metal = t.createLinearGradient(0, 0, stamp.width, stamp.height);
+      [[0, '#8A6A1C'], [0.22, '#D4AF37'], [0.38, '#FFF3C4'], [0.46, '#E8C963'], [0.58, '#A8842A'], [0.72, '#F2D675'], [0.8, '#FFF8DC'], [1, '#B8902E']].forEach(([o, col]) => metal.addColorStop(o, col));
+      t.strokeStyle = metal; t.fillStyle = metal; t.lineWidth = 7; rrs(10, 10, bw2, bh, 18); t.stroke(); t.lineWidth = 2.5; rrs(22, 22, bw2 - 24, bh - 24, 12); t.stroke();
       t.font = '86px Rye'; t.textAlign = 'center'; t.fillText('CASHED', 10 + bw2 / 2, 10 + bh / 2 + 31);
       // worn ink: knock out small specks so it reads as a real stamp
       t.globalCompositeOperation = 'destination-out'; let seed = (sl.id || 'x').split('').reduce((a, ch) => a * 31 + ch.charCodeAt(0) >>> 0, 7);
       const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
       for (let i = 0; i < 260; i++) { t.globalAlpha = 0.35 + rnd() * 0.65; t.beginPath(); t.arc(rnd() * stamp.width, rnd() * stamp.height, 0.8 + rnd() * 2.6, 0, Math.PI * 2); t.fill(); }
-      c.globalAlpha = 0.9; c.shadowColor = 'rgba(74,222,128,.35)'; c.shadowBlur = 18; c.drawImage(stamp, -stamp.width / 2, -stamp.height / 2); c.restore();
+      c.globalAlpha = 0.95; c.shadowColor = 'rgba(212,175,55,.45)'; c.shadowBlur = 18; c.drawImage(stamp, -stamp.width / 2, -stamp.height / 2); c.restore();
     }
     // record under the ticket
     const form = (last5(b.handle) || []).filter((x) => x === 'won' || x === 'lost' || x === 'push').map((x) => x === 'won' ? 'W' : x === 'lost' ? 'L' : 'P').join(' ');
