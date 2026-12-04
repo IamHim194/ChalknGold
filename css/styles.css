@@ -306,6 +306,22 @@ textarea.input { height: auto; min-height: 96px; padding: 12px 14px; resize: ver
   .auth-hero .logo { animation: none; }
 }
 
+/* Phone intro: logo full screen with the breathing glow, then fades into the normal page. */
+.auth-splash { position: fixed; inset: 0; z-index: 200; background: #000; display: flex; align-items: center; justify-content: center; padding: 24px; isolation: isolate;
+  animation: cng-splash-out .7s ease 2.5s forwards; cursor: pointer; }
+.auth-splash::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(380px 300px at 50% 47%, rgba(212,175,55,.24) 0%, rgba(212,175,55,.08) 40%, rgba(212,175,55,0) 72%);
+  animation: cng-breathe 2.2s ease-in-out infinite; }
+.auth-splash-in { display: flex; flex-direction: column; align-items: center; animation: cng-splash-in .9s cubic-bezier(.2,.7,.2,1) both; }
+.auth-splash .logo { font-size: clamp(28px, 9vw, 44px); white-space: nowrap; flex-wrap: nowrap; animation: cng-shine 2.2s ease-in-out infinite; }
+.auth-splash .est { display: flex; align-items: center; gap: 12px; margin-top: 18px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 6px; }
+.auth-splash .est::before, .auth-splash .est::after { content: ''; width: 36px; height: 1px; background: linear-gradient(90deg, transparent, var(--gold)); }
+.auth-splash .est::after { background: linear-gradient(90deg, var(--gold), transparent); }
+.auth-splash.gone { animation: cng-splash-out .35s ease forwards; }
+@keyframes cng-splash-in { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes cng-splash-out { to { opacity: 0; visibility: hidden; } }
+@media (min-width: 761px) { .auth-splash { display: none; } }
+
 /* Steps */
 .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .steps span { height: 4px; border-radius: 2px; background: #2A2414; }

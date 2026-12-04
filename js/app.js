@@ -408,8 +408,19 @@
   }
 
   // ---------- auth ----------
+  // Phones: a full-screen logo intro the first time per visit, then it fades into the normal page.
+  function splashOnce() {
+    let seen = ui.splashSeen;
+    try { seen = seen || sessionStorage.getItem('cng.splash') === '1'; } catch (e) { /* storage blocked */ }
+    const phone = window.matchMedia && matchMedia('(max-width: 760px)').matches;
+    const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (seen || !phone || still) return '';
+    ui.splashSeen = true;
+    try { sessionStorage.setItem('cng.splash', '1'); } catch (e) { /* storage blocked */ }
+    return '<div class="auth-splash" data-act="splash-skip" aria-hidden="true"><div class="auth-splash-in">' + U.logo() + '<div class="est">EST. 2026</div></div></div>';
+  }
   function authLayout(formHtml) {
-    return '<div class="auth"><section class="auth-hero r"><a href="#/" aria-label="Chalk N Gold home">' + U.logo() + '</a><div class="est">EST. 2026</div><p>Follow the bettors who actually win. Real slips, real records, every sport.</p></section><div class="auth-form">' + formHtml + '</div></div>';
+    return splashOnce() + '<div class="auth"><section class="auth-hero r"><a href="#/" aria-label="Chalk N Gold home">' + U.logo() + '</a><div class="est">EST. 2026</div><p>Follow the bettors who actually win. Real slips, real records, every sport.</p></section><div class="auth-form">' + formHtml + '</div></div>';
   }
   function viewSignup(params) {
     if (params.role) ui.signup.role = params.role;
@@ -1069,6 +1080,7 @@
     'admin-remove': (el) => { S.adminReport(el.dataset.id, 'remove'); U.toast('Removed'); rerender(); },
     'admin-strike': (el) => { const res = S.adminReport(el.dataset.id, 'strike', el.dataset.user); if (res) U.toast('@' + el.dataset.user + ': ' + res); rerender(); },
     'admin-dismiss': (el) => { S.adminReport(el.dataset.id, 'dismiss'); rerender(); },
+    'splash-skip': (el) => { el.classList.add('gone'); setTimeout(() => el.remove(), 400); },
     'become-bettor': async (el) => {
       const err = document.getElementById('bb-err');
       if (!document.getElementById('bb-t').checked) { err.textContent = 'Please agree to the Terms to continue.'; return; }
@@ -1086,6 +1098,7 @@
     }
   };
 
+  document.addEventListener('animationend', (e) => { if (e.animationName === 'cng-splash-out' && e.target.classList.contains('auth-splash')) e.target.remove(); });
   document.addEventListener('click', (e) => {
     const opt = e.target.closest('.modal [data-reason]');
     if (opt) { opt.parentNode.querySelectorAll('[data-reason]').forEach((o) => o.setAttribute('aria-checked', String(o === opt))); return; }
