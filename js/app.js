@@ -38,12 +38,15 @@
   const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
 
   function recordOf(b) {
+    // Live site: the server already counted every graded slip.
+    if (b.serverRecord) { const r = { w: b.record.w, l: b.record.l, p: b.record.p }; r.rate = r.w + r.l ? Math.round((r.w / (r.w + r.l)) * 100) : 0; return r; }
     const r = { w: b.record.w, l: b.record.l, p: b.record.p };
     S.state.slips.filter((x) => x.bettor === b.handle).forEach((x) => { const sl = S.slip(x.id); if (!sl) return; if (sl.result === 'won') r.w++; else if (sl.result === 'lost') r.l++; else if (sl.result === 'push') r.p++; });
     r.rate = r.w + r.l ? Math.round((r.w / (r.w + r.l)) * 100) : 0;
     return r;
   }
-  const last5 = (handle) => S.allSlips().filter((x) => x.bettor === handle && x.result !== 'pending').slice(0, 5).map((x) => x.result);
+  const last5 = (handle) => { const b = S.bettor(handle); return b && b.serverRecord ? b.last5 : last5Local(handle); };
+  const last5Local = (handle) => S.allSlips().filter((x) => x.bettor === handle && x.result !== 'pending').slice(0, 5).map((x) => x.result);
   const resultBadge = (r) => r === 'pending' ? '' : '<span class="badge ' + r + '">' + r.toUpperCase() + '</span>';
   const nameLink = (b) => '<a href="#/u/' + esc(b.handle) + '" style="color:var(--ink)">' + esc(b.handle) + '</a>' + (b.verified ? I.verified(16) : '');
   const sportTag = (id) => '<span class="sport-tag chalk">' + U.sportIcon(id, 12) + esc(U.sport(id).label) + '</span>';
@@ -290,7 +293,8 @@
         '<div class="kv"><span class="k">Monthly price</span><span>' + U.money(b.price) + '</span></div>' +
         '<div class="kv"><span class="k">ID verified</span><span>' + (b.verified ? 'Yes' : 'Not yet') + '</span></div>' +
         '<div class="kv"><span class="k">Profit this month</span><span>' + (b.month.units >= 0 ? '+' : '') + b.month.units.toFixed(1) + ' units</span></div>' +
-        '<div class="rule"></div><p class="muted" style="margin:0;font-size:13px;line-height:1.5">Bettors mark each slip Won, Lost or Push, and every result counts toward the public record. Paid slips unlock for everyone after the game.</p></div>';
+        (b.ungraded ? '<div class="kv"><span class="k">Ungraded slips</span><span title="Games over a day ago that the bettor hasn’t marked yet">' + b.ungraded + '</span></div>' : '') +
+        '<div class="rule"></div><p class="muted" style="margin:0;font-size:13px;line-height:1.5">Bettors mark each slip Won, Lost or Push, and every result counts toward the public record. Grades are final. Profit is in flat units: every slip counts as 1 unit risked. Paid slips unlock for everyone after the game.</p></div>';
     }
     return shell('', '<div class="page"><div class="cols">' + aside + '<main class="col-main"><nav class="tabs" aria-label="Profile sections">' + tabs + '</nav>' + content + '</main></div></div>');
   }

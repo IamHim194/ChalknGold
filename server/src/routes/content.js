@@ -10,6 +10,7 @@ import { publicMe } from './accounts.js';
 import { firstNewRenewal } from './bettors.js';
 import { stripe } from '../stripe.js';
 import { sendMail, mailMode } from '../mailer.js';
+import { bettorRecords, emptyRecord } from '../records.js';
 
 export const content = Router();
 const big = express.json({ limit: '1mb' }); // slips and profiles can carry one photo
@@ -48,11 +49,12 @@ function publicSlip(s, viewer, counts) {
 function liveBettors() {
   const subsCount = {};
   for (const s of Object.values(db().subscriptions)) if (LIVE.includes(s.status)) subsCount[s.handle] = (subsCount[s.handle] || 0) + 1;
+  const records = bettorRecords();
   return Object.values(db().users).filter((u) => u.role === 'bettor' && !u.banned && !(db().bettors[u.username] || {}).closed).map((u) => {
     const p = db().profiles[u.username] || {}, pay = db().bettors[u.username] || {};
     return { handle: u.username, initials: u.username.slice(0, 2).toUpperCase(), avBg: '#3A2F12', avFg: '#E8C963',
       bio: p.bio || '', sports: p.sports || [], photo: p.photo || '', price: pay.price || p.price || 10, subs: subsCount[u.username] || 0,
-      verified: u.verify === 'verified', record: { w: 0, l: 0, p: 0 }, month: { w: 0, l: 0, units: 0 }, d90: { w: 0, l: 0, units: 0 }, all: { units: 0 },
+      verified: u.verify === 'verified', ...(records[u.username] || emptyRecord()), serverRecord: true,
       joined: new Date(u.created).toISOString().slice(0, 10), isNew: u.created > Date.now() - 30 * D, canCharge: !!pay.transfersActive };
   });
 }
@@ -133,6 +135,7 @@ content.post('/slips/:id/grade', requireUser, (req, res) => {
   if (s.startsAt > Date.now()) return bad(res, 'You can grade a slip once the game has started.');
   const result = ['won', 'lost', 'push'].includes(req.body?.result) ? req.body.result : null;
   if (!result) return bad(res, 'Pick won, lost or push.');
+  if (s.result && s.result !== 'pending' && !isAdmin(req.user)) return bad(res, 'This slip is already graded. Grades are final, so contact support if it’s wrong.');
   s.result = result; s.gradedAt = Date.now();
   s.legs = s.legs.map((l) => ({ ...l, result: l.result || (result === 'push' ? 'push' : result) }));
   put('slips', s.id, s);
