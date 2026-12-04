@@ -56,6 +56,9 @@
   const rowName = (b, size) => '<div class="row-name" style="font-size:' + size + 'px"><span class="row-handle">' + esc(b.handle) + '</span>' + (b.verified ? I.verified(14) : '') + foundingMini(b) + '</div>';
   const nameLink = (b) => '<a href="#/u/' + esc(b.handle) + '" style="color:var(--ink)">' + esc(b.handle) + '</a>' + (b.verified ? I.verified(16) : '') + foundingBadge(b);
   const sportTag = (id) => '<span class="sport-tag chalk">' + U.sportIcon(id, 12) + esc(U.sport(id).label) + '</span>';
+  // Who graded a finished slip: the computer from the final score, or the bettor (player props, games without a score).
+  const gradedBy = (sl) => sl.result === 'pending' ? '' : sl.gradedBy === 'auto' ? '<div class="graded-by auto">' + I.check(12) + ' Auto-graded from the final score</div>'
+    : sl.gradedBy === 'admin' ? '<div class="graded-by">Graded by ChalknGold</div>' : S.live ? '<div class="graded-by">Graded by the bettor</div>' : '';
   const kindLabel = (s) => s.legs.length > 1 ? s.legs.length + '-leg parlay' : 'Straight bet';
   // Live bets: when it was posted, counted from the start of the game ("Live bet · posted 42m in").
   const liveIn = (sl) => 'Live bet · posted ' + U.dur(sl.postedAt - sl.startsAt) + ' in';
@@ -199,7 +202,10 @@
     const tailKey = 'tail:' + sl.id, tailed = S.reacted(tailKey);
     const actions = [];
     if (sl.result === 'pending' && !owner) actions.push('<button class="btn btn-sm ' + (tailed ? 'btn-line' : 'btn-gold') + '" data-act="tail" data-id="' + esc(sl.id) + '">' + (tailed ? I.check(14) + ' Tailing' : 'Tail this slip') + '</button><span class="muted" style="font-size:13px">' + (sl.tailing + (tailed ? 1 : 0)) + ' tailing</span>' + (sl.shareUrl && bookById(sl.book) ? '<span class="badge outline">' + esc(bookById(sl.book).name) + ' link</span>' : ''));
-    if (owner && sl.result === 'pending') actions.push('<span class="muted" style="font-size:13px">Mark result:</span><button class="btn btn-sm btn-line" data-act="grade" data-r="won" data-id="' + esc(sl.id) + '">Won</button><button class="btn btn-sm btn-quiet" data-act="grade" data-r="lost" data-id="' + esc(sl.id) + '">Lost</button><button class="btn btn-sm btn-quiet" data-act="grade" data-r="push" data-id="' + esc(sl.id) + '">Push</button>');
+    const autoAll = S.live && sl.legs.length && sl.legs.every((l) => l.auto && l.gameId), autoSome = S.live && sl.legs.some((l) => l.auto && l.gameId);
+    const late = Date.now() > sl.startsAt + 18 * 3600e3; // no final score came in: the bettor may grade it
+    if (owner && sl.result === 'pending' && autoAll && !late) actions.push('<span class="muted" style="font-size:13px">' + I.check(12) + ' Grades itself from the final score</span>');
+    else if (owner && sl.result === 'pending') actions.push((autoSome && !late ? '<span class="muted" style="font-size:12px;flex-basis:100%">Moneyline, spread and over/under picks grade themselves from the final score. Mark the result once they’re in.</span>' : '') + '<span class="muted" style="font-size:13px">Mark result:</span><button class="btn btn-sm btn-line" data-act="grade" data-r="won" data-id="' + esc(sl.id) + '">Won</button><button class="btn btn-sm btn-quiet" data-act="grade" data-r="lost" data-id="' + esc(sl.id) + '">Lost</button><button class="btn btn-sm btn-quiet" data-act="grade" data-r="push" data-id="' + esc(sl.id) + '">Push</button>');
     if (sl.result === 'won') actions.push('<a class="link-btn" href="#/share/' + esc(sl.id) + '">' + (owner ? 'Share your win' : 'Share') + '</a>');
     else if (owner && canShareSlip(sl)) actions.push('<a class="link-btn" href="#/share/' + esc(sl.id) + '">Share this pick</a>');
     if (!owner) actions.push('<button class="link-btn" data-act="report" data-kind="slip" data-target="' + esc(sl.id) + '" data-handle="' + esc(sl.bettor) + '">Report</button>');
@@ -207,7 +213,7 @@
       '<div class="card-head"><a href="#/u/' + esc(b.handle) + '" aria-label="' + esc(b.handle) + '’s profile">' + U.avatar(b, 40) + '</a>' +
       '<div class="who"><div class="name">' + nameLink(b) + sportTag(sl.sport) + '</div><div class="meta">' + esc(meta) + linkedBadge(sl) + '</div></div>' + (sl.result === 'pending' ? (sl.live ? liveBadge : '<span class="badge pending"' + verifiedTitle(sl) + '>' + (sl.timeVerified ? I.check(11) + ' ' : '') + esc(U.startText(sl)) + '</span>') : resultBadge(sl.result)) + '</div>' +
       '<div class="slip' + (sl.result === 'won' ? ' has-stamp' : '') + '"><div class="slip-top"><span class="slip-type caps">' + U.sportIcon(sl.sport, 14) + esc(U.sport(sl.sport).label + ' · ' + kindLabel(sl)) + (sl.live ? ' <span class="live-tag">Live</span>' : '') + '</span><span class="odds">' + esc(U.slipOdds(sl)) + '</span></div>' +
-      legs + '<div class="rule gold"></div><div class="slip-foot"><span class="muted">Stake ' + U.money(sl.stake) + '</span>' + foot + '</div>' + (sl.result === 'won' ? stampHtml(sl.id) : '') + '</div>' +
+      legs + '<div class="rule gold"></div><div class="slip-foot"><span class="muted">Stake ' + U.money(sl.stake) + '</span>' + foot + '</div>' + (sl.result === 'won' ? stampHtml(sl.id) : '') + '</div>' + gradedBy(sl) +
       (sl.photo ? '<img class="slip-photo" src="' + esc(sl.photo) + '" alt="Photo of the slip">' : '') +
       (sl.note ? '<p class="note">' + esc(sl.note) + '</p>' : '') +
       (actions.length ? '<div class="card-actions">' + actions.join('') + '</div>' : '') +
@@ -751,6 +757,43 @@
       (p.live ? '' : '<option value="none"' + (l.gameId === 'none' ? ' selected' : '') + '>Game not listed (enter the time)</option>') + '</select>' + when;
   }
 
+  // Menu picks (moneyline / spread / over-under on a scheduled game) are graded by the computer from the final score.
+  // Must match server/src/grading.js buildPick.
+  const isHalfPt = (n) => Number.isFinite(n) && Math.abs(n * 2 - Math.round(n * 2)) < 1e-9;
+  function menuPick(l, g) {
+    if (!g || !l.market || l.market === 'other') return null;
+    const team = l.side === 'home' ? g.home : l.side === 'away' ? g.away : '';
+    const n = parseFloat(String(l.line || '').replace('−', '-'));
+    if (l.market === 'ml') return l.side === 'draw' ? (g.sport === 'soccer' ? { pick: 'Draw (' + g.away + ' @ ' + g.home + ')' } : { err: 'Draw is only a pick in soccer.' }) : team ? { pick: team + ' ML' } : { err: 'Choose the team for each moneyline pick.' };
+    if (l.market === 'spread') return !team ? { err: 'Choose the team for each spread pick.' } : !isHalfPt(n) || Math.abs(n) > 60 ? { err: 'Spreads look like -3.5 or +7 (whole or half points).' } : { pick: team + ' ' + (n === 0 ? 'PK' : (n > 0 ? '+' : '') + n), line: n };
+    if (l.market === 'total') return l.side !== 'over' && l.side !== 'under' ? { err: 'Choose Over or Under.' } : !isHalfPt(n) || n <= 0 || n > 400 ? { err: 'Totals look like 47.5 or 220 (whole or half points).' } : { pick: (l.side === 'over' ? 'Over ' : 'Under ') + n, line: n };
+    return null;
+  }
+  // The picks area of one leg: a bet menu when the game is from the schedule, a text box otherwise ("Other bet").
+  function legEditor(p, l, i, g) {
+    const del = '<button type="button" class="icon-btn" style="border-radius:12px;width:44px;height:48px;flex:none" aria-label="Remove pick ' + (i + 1) + '" data-act="leg-del" data-i="' + i + '"' + (p.legs.length === 1 ? ' disabled' : '') + '>' + I.x(18) + '</button>';
+    const odds = '<label class="sr" for="lo' + i + '">Odds ' + (i + 1) + '</label><input class="input leg-odds" id="lo' + i + '" placeholder="−110" maxlength="6" inputmode="numeric" data-input="leg" data-i="' + i + '" data-k="odds" value="' + esc(l.odds) + '">';
+    const text = '<label class="sr" for="lp' + i + '">Pick ' + (i + 1) + '</label><input class="input" id="lp' + i + '" placeholder="' + (g ? 'e.g. Mahomes 2+ TDs' : 'e.g. Celtics −4.5') + '" maxlength="60" data-input="leg" data-i="' + i + '" data-k="pick" value="' + esc(l.pick) + '">';
+    if (!g) return '<div class="leg-row">' + text + odds + del + '</div>';
+    const m = l.market || 'ml';
+    const sel = (k, opts, v, label) => '<label class="sr" for="l' + k + i + '">' + label + '</label><select class="input" id="l' + k + i + '" data-input="leg-sel" data-i="' + i + '" data-k="' + k + '">' + opts.map(([val, t]) => '<option value="' + val + '"' + (v === val ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
+    const teams = [['', 'Team…'], ['away', g.away], ['home', g.home]];
+    const market = '<div class="leg-row one">' + sel('market', [['ml', 'Moneyline (who wins)'], ['spread', 'Spread'], ['total', 'Over / Under (total points)'], ['other', 'Other bet (player prop, etc.)']], m, 'Bet type for pick ' + (i + 1)) + '</div>';
+    const line = (ph) => '<label class="sr" for="ll' + i + '">Line ' + (i + 1) + '</label><input class="input leg-line" id="ll' + i + '" placeholder="' + ph + '" maxlength="6" inputmode="decimal" data-input="leg" data-i="' + i + '" data-k="line" value="' + esc(l.line == null ? '' : l.line) + '">';
+    let row;
+    if (m === 'ml') row = sel('side', teams.concat(g.sport === 'soccer' ? [['draw', 'Draw']] : []), l.side || '', 'Team') + odds;
+    else if (m === 'spread') row = sel('side', teams, l.side || '', 'Team') + line('−3.5') + odds;
+    else if (m === 'total') row = sel('side', [['', 'Over/Under…'], ['over', 'Over'], ['under', 'Under']], l.side || '', 'Over or under') + line('47.5') + odds;
+    else row = text + odds;
+    const mp = menuPick(l, g);
+    const note = m === 'other' ? '<div class="leg-when muted">You’ll grade this pick yourself after the game.</div>'
+      : '<div class="leg-when" id="ln' + i + '">' + legNote(mp) + '</div>';
+    return market + '<div class="leg-row' + (m === 'spread' || m === 'total' ? ' four' : '') + '">' + row + del + '</div>' + note;
+  }
+  const legNote = (mp) => I.check(12) + ' ' + (mp && mp.pick ? '<b>' + esc(mp.pick) + '</b> · ' : '') + 'graded automatically from the final score';
+  const legGame = (p, l) => { const k = p.sport + (p.live ? ':live' : ''); const list = (ui.games[k] && ui.games[k].list) || []; return l.gameId && l.gameId !== 'none' ? list.find((g) => g.id === l.gameId) || null : null; };
+  const legText = (p, l) => { const g = legGame(p, l); if (g && l.market !== 'other') { const mp = menuPick(l, g); return mp && mp.pick ? mp.pick : ''; } return l.pick.trim(); };
+
   function viewPost() {
     const block = bettorOnly('#/post'); if (block) return block;
     const u = me(); const verified = u.verify === 'verified';
@@ -758,7 +801,7 @@
     if (!verified) p.visibility = 'free';
     const free = p.visibility === 'free';
     const dec = p.legs.reduce((a, l) => a * (l.odds ? U.toDec(l.odds) : 1), 1);
-    const filled = p.legs.filter((l) => l.pick.trim() && l.odds).length;
+    const filled = p.legs.filter((l) => legText(p, l) && l.odds).length;
     const liveOk = !!U.LIVE_WINDOW[p.sport];
     const glist = p.live && !liveOk ? [] : gamesFor(p.sport, p.live);
     const hasGames = !!(glist && glist.length);
@@ -775,7 +818,7 @@
       '<div class="form-grid"><div class="field"><label class="lab" for="ps-sport">Sport</label><select class="input" id="ps-sport" data-input="post-field" data-k="sport">' + U.SPORTS.map((s) => '<option value="' + s.id + '"' + (s.id === p.sport ? ' selected' : '') + '>' + esc(s.label) + '</option>').join('') + '</select></div>' +
       (needTime ? '<div class="field"><label class="lab" for="ps-start">' + (hasGames ? 'Start time for the game not listed' : 'Game starts') + '</label><input class="input" id="ps-start" type="datetime-local" data-input="post-field" data-k="start" value="' + esc(p.start) + '"></div>' : '<div></div>') + '</div>' +
       '<div class="hint" style="margin-top:-8px">' + esc(gameHint) + '</div>' +
-      '<div class="field"><span class="lab">Picks</span><div class="legs-edit">' + p.legs.map((l, i) => '<div class="leg-block">' + (hasGames ? gameSelect(p, l, i, glist) : '') + '<div class="leg-row"><label class="sr" for="lp' + i + '">Pick ' + (i + 1) + '</label><input class="input" id="lp' + i + '" placeholder="e.g. Celtics −4.5" maxlength="60" data-input="leg" data-i="' + i + '" data-k="pick" value="' + esc(l.pick) + '"><label class="sr" for="lo' + i + '">Odds ' + (i + 1) + '</label><input class="input" id="lo' + i + '" placeholder="−110" maxlength="6" inputmode="numeric" data-input="leg" data-i="' + i + '" data-k="odds" value="' + esc(l.odds) + '"><button type="button" class="icon-btn" style="border-radius:12px;width:44px;height:48px" aria-label="Remove pick ' + (i + 1) + '" data-act="leg-del" data-i="' + i + '"' + (p.legs.length === 1 ? ' disabled' : '') + '>' + I.x(18) + '</button></div></div>').join('') + '</div>' +
+      '<div class="field"><span class="lab">Picks</span><div class="hint" style="margin:-2px 0 4px">Moneyline, spread and over/under picks are graded automatically from the final score. Use “Other bet” for player props; you grade those yourself.</div><div class="legs-edit">' + p.legs.map((l, i) => '<div class="leg-block">' + (hasGames ? gameSelect(p, l, i, glist) : '') + legEditor(p, l, i, hasGames ? legGame(p, l) : null) + '</div>').join('') + '</div>' +
       '<button type="button" class="btn btn-quiet btn-sm" style="align-self:flex-start" data-act="leg-add"' + (p.legs.length >= 12 ? ' disabled' : '') + '>' + I.plus(14) + ' Add a pick</button>' +
       '<div class="hint" id="ps-odds">' + (filled ? esc((p.legs.length > 1 ? p.legs.length + '-leg parlay' : 'Straight bet') + ' · ' + U.toAm(dec)) : 'American odds like −110 or +150' + (p.live ? ' · live picks no shorter than −' + U.LIVE_MAX_FAV : '')) + '</div></div>' +
       '<div class="field"><label class="lab" for="ps-stake">Stake ($)</label><input class="input" id="ps-stake" inputmode="decimal" placeholder="50" data-input="post-field" data-k="stake" value="' + esc(p.stake) + '"></div>' +
@@ -1668,7 +1711,8 @@
     else if (k === 'post-field') ui.post[el.dataset.k] = el.value;
     else if (k === 'leg') {
       ui.post.legs[+el.dataset.i][el.dataset.k] = el.value;
-      const legs = ui.post.legs; const filled = legs.filter((l) => l.pick.trim() && l.odds).length;
+      const legs = ui.post.legs; const filled = legs.filter((l) => legText(ui.post, l) && l.odds).length;
+      if (el.dataset.k === 'line') { const n = document.getElementById('ln' + el.dataset.i), lg = legs[+el.dataset.i], g = legGame(ui.post, lg); if (n && g) n.innerHTML = legNote(menuPick(Object.assign({}, lg, { market: lg.market || 'ml' }), g)); }
       const dec = legs.reduce((a, l) => a * (l.odds ? U.toDec(l.odds) : 1), 1);
       document.getElementById('ps-odds').textContent = filled ? (legs.length > 1 ? legs.length + '-leg parlay' : 'Straight bet') + ' · ' + U.toAm(dec) : 'American odds like −110 or +150';
     }
@@ -1683,7 +1727,8 @@
   document.addEventListener('change', (e) => {
     // Price box: when the bettor leaves it, pull an out-of-range number back into $5–$100.
     if (e.target.id === 'pr-val' && ui.price && isFinite(ui.price.price)) { ui.price.price = Math.max(5, Math.min(100, ui.price.price)); priceUpdate(); return; }
-    if (e.target.matches('select[data-input="leg-game"]')) { ui.post.legs[+e.target.dataset.i].gameId = e.target.value; rerender(); return; }
+    if (e.target.matches('select[data-input="leg-game"]')) { const l = ui.post.legs[+e.target.dataset.i]; l.gameId = e.target.value; if (l.gameId && l.gameId !== 'none' && !l.market) l.market = 'ml'; if (l.market !== 'other') l.side = ''; rerender(); return; }
+    if (e.target.matches('select[data-input="leg-sel"]')) { const l = ui.post.legs[+e.target.dataset.i]; l[e.target.dataset.k] = e.target.value; if (e.target.dataset.k === 'market') { l.side = ''; l.line = ''; } rerender(); return; }
     if (e.target.matches('select[data-input="post-field"]')) { ui.post[e.target.dataset.k] = e.target.value; if (e.target.dataset.k === 'sport') { ui.post.legs.forEach((l) => { l.gameId = ''; }); rerender(); } } if (e.target.id === 'su-s' || e.target.id === 'su-t') signupCheck(); });
 
   document.addEventListener('submit', async (e) => {
@@ -1728,7 +1773,12 @@
       const gkey = p.sport + (p.live ? ':live' : '');
       const glist = (ui.games[gkey] && ui.games[gkey].list) || [];
       const byId = Object.fromEntries(glist.map((g) => [g.id, g]));
-      const legs = p.legs.map((l) => ({ pick: l.pick.trim(), odds: l.odds.trim().replace('−', '-'), gameId: l.gameId || '' })).filter((l) => l.pick || l.odds);
+      let menuErr = '';
+      const legs = p.legs.map((l) => {
+        const g = legGame(p, l), out = { pick: l.pick.trim(), odds: l.odds.trim().replace('−', '-'), gameId: l.gameId || '' };
+        if (g && l.market !== 'other') { const mp = menuPick(Object.assign({}, l, { market: l.market || 'ml' }), g) || {}; if (mp.err && !menuErr) menuErr = mp.err; Object.assign(out, { pick: mp.pick || '', market: l.market || 'ml', side: l.side || '', line: mp.line }); if (out.line == null) delete out.line; }
+        return out;
+      }).filter((l) => l.pick || l.odds || l.market);
       const missingGame = glist.length && legs.some((l) => !l.gameId);
       const unlisted = !glist.length || legs.some((l) => !byId[l.gameId]);
       const manual = p.start ? new Date(p.start).getTime() : NaN;
@@ -1737,6 +1787,7 @@
       const stake = parseFloat(p.stake);
       let msg = '';
       if (!legs.length) msg = 'Add at least one pick.';
+      else if (menuErr) msg = menuErr;
       else if (legs.some((l) => !l.pick)) msg = 'Every pick needs a name.';
       else if (legs.some((l) => !/^[+-]?\d{3,5}$/.test(l.odds) || Math.abs(+l.odds) < 100)) msg = 'Odds should look like −110 or +150.';
       else if (!(stake > 0) || stake > 100000) msg = 'Enter the stake in dollars.';
@@ -1752,7 +1803,7 @@
       else { const c = M.checkText(p.note + ' ' + legs.map((l) => l.pick).join(' ')); if (!c.ok) msg = c.msg; }
       if (msg) { err.textContent = msg; return; }
       const shared = p.share && p.share.trim() ? bookForUrl(p.share) : null;
-      const sl = { shareUrl: shared ? shared.url : '', book: shared ? shared.book.id : '', bettor: me().username, sport: p.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs: legs.map((l) => byId[l.gameId] ? { pick: l.pick, odds: l.odds, gameId: l.gameId, game: byId[l.gameId].away + ' @ ' + byId[l.gameId].home } : { pick: l.pick, odds: l.odds }), timeVerified: !unlisted, stake, startsAt: start, postedAt: Date.now(), visibility: p.visibility, note: p.note.trim(), tailing: 0, result: 'pending', photo: p.photo };
+      const sl = { shareUrl: shared ? shared.url : '', book: shared ? shared.book.id : '', bettor: me().username, sport: p.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs: legs.map((l) => byId[l.gameId] ? Object.assign({ pick: l.pick, odds: l.odds, gameId: l.gameId, game: byId[l.gameId].away + ' @ ' + byId[l.gameId].home }, l.market ? { market: l.market, side: l.side, line: l.line, auto: true } : {}) : { pick: l.pick, odds: l.odds }), timeVerified: !unlisted, stake, startsAt: start, postedAt: Date.now(), visibility: p.visibility, note: p.note.trim(), tailing: 0, result: 'pending', photo: p.photo };
       if (p.live) sl.live = true;
       sl.odds = U.slipOdds(sl);
       try { S.addSlip(sl); } catch (x) { sl.photo = ''; S.state.slips.pop(); try { S.addSlip(sl); U.toast('Photo was too big to keep in the demo, slip posted without it'); } catch (y) { err.textContent = 'Couldn’t save. Try reset demo data.'; return; } }

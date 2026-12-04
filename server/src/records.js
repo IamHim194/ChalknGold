@@ -9,7 +9,8 @@ const toDec = (am) => {
   if (!isFinite(n) || Math.abs(n) < 100) return null;
   return n > 0 ? 1 + n / 100 : 1 + 100 / Math.abs(n);
 };
-export const slipDecimal = (s) => (s.legs || []).reduce((a, l) => a * (toDec(l.odds) || 1), 1);
+// A pick that pushed drops out of a parlay (pays as if it wasn't there).
+export const slipDecimal = (s) => (s.legs || []).reduce((a, l) => a * (l.result === 'push' && s.legs.length > 1 ? 1 : (toDec(l.odds) || 1)), 1);
 export function slipUnits(s) {
   if (s.result === 'won') return slipDecimal(s) - 1;
   if (s.result === 'lost') return -1;

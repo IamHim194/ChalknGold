@@ -108,6 +108,7 @@ export async function syncGames({ key = process.env.ODDS_API_KEY, fetchImpl = fe
         const id = 'odds_' + String(e.id).replace(/[^\w-]/g, '').slice(0, 64);
         const old = db().games[id];
         if (old?.locked) continue; // an admin fixed this one
+        if (old?.final) continue; // finished: keep the final score
         const g = { id, sport, away: clean(e.away_team || 'TBD'), home: clean(e.home_team), startsAt, status: 'scheduled', source: 'odds', league: k, updatedAt: now, created: old?.created || now };
         if (!old) added++; else if (old.startsAt !== g.startsAt || old.away !== g.away || old.home !== g.home) updated++; else continue;
         put('games', id, g);

@@ -2,6 +2,7 @@
 // responsible-gaming tools and admin actions. The server decides who may see what: subscriber-only picks never
 // leave the server for someone who hasn't paid.
 import { randomBytes } from 'node:crypto';
+import { MARKETS, buildPick, bettorGradeError, setFinal, scoreState } from '../grading.js';
 import { queueSlipAlert } from '../alerts.js';
 import { Router } from 'express';
 import { config } from '../config.js';
@@ -128,10 +129,19 @@ content.get('/games', (req, res) => {
 content.get('/admin/games', requireAdmin, (req, res) => {
   const now = Date.now();
   const games = Object.values(db().games).filter((g) => g.startsAt > now - 6 * 3600e3).sort((a, b) => a.startsAt - b.startsAt).slice(0, 300);
-  res.json({ games, sync: { ...syncState, keySet: !!process.env.ODDS_API_KEY }, total: Object.keys(db().games).length });
+  res.json({ games, sync: { ...syncState, keySet: !!process.env.ODDS_API_KEY }, scores: scoreState, total: Object.keys(db().games).length });
 });
 content.post('/admin/games', requireAdmin, (req, res) => {
   try { res.json({ game: saveGame(req.body || {}, req.user.username) }); } catch (e) { bad(res, e.message); }
+});
+// Admin types a final score (for games added by hand, or if the score feed missed one). Grades the menu picks on it.
+content.post('/admin/games/:id/final', requireAdmin, (req, res) => {
+  const g = db().games[req.params.id];
+  if (!g) return bad(res, 'Game not found.', 404);
+  const home = Number(req.body?.home), away = Number(req.body?.away);
+  if (!Number.isInteger(home) || !Number.isInteger(away) || home < 0 || away < 0 || home > 400 || away > 400) return bad(res, 'Enter both final scores as whole numbers.');
+  if (g.startsAt > Date.now()) return bad(res, 'That game hasn’t started yet.');
+  res.json({ graded: setFinal(g, home, away), game: g });
 });
 content.post('/admin/games/import', requireAdmin, (req, res) => {
   res.json(importCsv((req.body || {}).csv, req.user.username));
@@ -146,7 +156,9 @@ content.post('/admin/games/sync', requireAdmin, async (req, res) => {
 content.post('/slips', big, requireUser, (req, res) => {
   const u = req.user, b = req.body || {};
   if (u.role !== 'bettor') return bad(res, 'Only bettor accounts can post slips.', 403);
-  const legs = Array.isArray(b.legs) ? b.legs.slice(0, 15).map((l) => ({ pick: String(l.pick || '').trim().slice(0, 100), odds: String(l.odds || '').trim().replace('−', '-'), gameId: l.gameId ? String(l.gameId) : '' })) : [];
+  const legs = Array.isArray(b.legs) ? b.legs.slice(0, 15).map((l) => ({ pick: String(l.pick || '').trim().slice(0, 100), odds: String(l.odds || '').trim().replace('−', '-'), gameId: l.gameId ? String(l.gameId) : '',
+    // Menu picks (moneyline / spread / over-under) are graded by the computer from the final score.
+    ...(MARKETS.includes(l.market) ? { market: l.market, side: String(l.side || ''), line: l.line } : {}) })) : [];
   const stake = Number(b.stake);
   // Picks tied to a game on our schedule take the start time from the schedule. Picks on games we don't list
   // use the time the bettor entered. The slip locks when its earliest game starts.
@@ -162,16 +174,18 @@ content.post('/slips', big, requireUser, (req, res) => {
       if (g.startsAt > Date.now()) return bad(res, `${gameLabel(g)} hasn’t started yet. Post it as a regular slip instead.`);
       if (!isLiveNow(g)) return bad(res, `Live betting on ${gameLabel(g)} is closed. Live bets have to be posted in the first part of the game so the record stays honest.`);
       if (/^-\d+$/.test(l.odds) && Math.abs(+l.odds) > LIVE_MAX_FAV) return bad(res, `Live picks can’t be shorter than −${LIVE_MAX_FAV}.`);
+      if (l.market) { const e = buildPick(l, g); if (e) return bad(res, e); }
       l.game = gameLabel(g); l.live = true; times.push(g.startsAt);
     }
     if (!(typeof b.photo === 'string' && PHOTO_RE.test(b.photo) && b.photo.length < 900000)) return bad(res, 'Live bets need a screenshot of your bet slip from the sportsbook, showing the time and odds you got.');
   }
   for (const l of live ? [] : legs) {
-    if (!l.gameId) { delete l.gameId; continue; }
+    if (!l.gameId) { delete l.gameId; delete l.market; delete l.side; delete l.line; continue; }
     const g = db().games[l.gameId];
     if (!g || g.status !== 'scheduled') return bad(res, 'One of the games you picked isn’t on the schedule anymore (it may be postponed). Pick it again.');
     if (!(g.startsAt > Date.now())) return bad(res, `${gameLabel(g)} has already started. Slips must be posted before the game so the record stays honest.`);
     if (b.sport && g.sport !== b.sport) return bad(res, 'A game you picked is from a different sport than the slip.');
+    if (l.market) { const e = buildPick(l, g); if (e) return bad(res, e); }
     l.game = gameLabel(g); times.push(g.startsAt);
   }
   const timeVerified = legs.length > 0 && times.length === legs.length;
@@ -209,7 +223,8 @@ content.post('/slips/:id/grade', requireUser, (req, res) => {
   const result = ['won', 'lost', 'push'].includes(req.body?.result) ? req.body.result : null;
   if (!result) return bad(res, 'Pick won, lost or push.');
   if (s.result && s.result !== 'pending' && !isAdmin(req.user)) return bad(res, 'This slip is already graded. Grades are final, so contact support if it’s wrong.');
-  s.result = result; s.gradedAt = Date.now();
+  if (!isAdmin(req.user)) { const e = bettorGradeError(s, result); if (e) return bad(res, e); }
+  s.result = result; s.gradedAt = Date.now(); s.gradedBy = isAdmin(req.user) ? 'admin' : 'bettor';
   s.legs = s.legs.map((l) => ({ ...l, result: l.result || (result === 'push' ? 'push' : result) }));
   put('slips', s.id, s);
   res.json({ slip: s });
