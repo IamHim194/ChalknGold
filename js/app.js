@@ -134,6 +134,43 @@
     const k = group.filter((x) => (x.shareUrl || x.linked) && bookById(x.book)).length;
     return k ? ' <span class="linked-badge" title="Slips that link to the bet in a sportsbook">' + I.check(12) + (k === group.length ? 'All linked' : k + ' linked') + '</span>' : '';
   }
+  // The metallic gold CASHED stamp, drawn once per slip (worn specks are seeded from the slip id). Used by the share
+  // picture and, as an image, on winning tickets in the feed, so both look identical.
+  function cashedStamp(id) {
+    const m = document.createElement('canvas').getContext('2d'); m.font = '86px Rye';
+    const tw = m.measureText('CASHED').width, bw2 = tw + 80, bh = 128;
+    const stamp = document.createElement('canvas'); stamp.width = bw2 + 20; stamp.height = bh + 20; const t = stamp.getContext('2d');
+    const rrs = (x, y, w, h, rad) => { t.beginPath(); t.moveTo(x + rad, y); t.arcTo(x + w, y, x + w, y + h, rad); t.arcTo(x + w, y + h, x, y + h, rad); t.arcTo(x, y + h, x, y, rad); t.arcTo(x, y, x + w, y, rad); t.closePath(); };
+    // metallic gold: a diagonal gradient with bright highlight bands
+    const metal = t.createLinearGradient(0, 0, stamp.width, stamp.height);
+    [[0, '#8A6A1C'], [0.22, '#D4AF37'], [0.38, '#FFF3C4'], [0.46, '#E8C963'], [0.58, '#A8842A'], [0.72, '#F2D675'], [0.8, '#FFF8DC'], [1, '#B8902E']].forEach(([o, col]) => metal.addColorStop(o, col));
+    t.strokeStyle = metal; t.fillStyle = metal; t.lineWidth = 7; rrs(10, 10, bw2, bh, 18); t.stroke(); t.lineWidth = 2.5; rrs(22, 22, bw2 - 24, bh - 24, 12); t.stroke();
+    t.font = '86px Rye'; t.textAlign = 'center'; t.fillText('CASHED', 10 + bw2 / 2, 10 + bh / 2 + 31);
+    // worn ink: knock out small specks so it reads as a real stamp
+    t.globalCompositeOperation = 'destination-out'; let seed = String(id || 'x').split('').reduce((a, ch) => a * 31 + ch.charCodeAt(0) >>> 0, 7);
+    const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+    for (let i = 0; i < 260; i++) { t.globalAlpha = 0.35 + rnd() * 0.65; t.beginPath(); t.arc(rnd() * stamp.width, rnd() * stamp.height, 0.8 + rnd() * 2.6, 0, Math.PI * 2); t.fill(); }
+    return stamp;
+  }
+  // Feed version: a cached image of the same stamp. Until the Rye font has loaded the card shows plain text, which is
+  // swapped for the image as soon as the font arrives (no full re-render, so scrolling isn't disturbed).
+  const stampUrls = new Map(); let stampFontAsked = false;
+  const ryeReady = () => { try { return document.fonts.check('86px Rye'); } catch (e) { return true; } };
+  function stampUrl(id) {
+    if (!stampUrls.has(id)) { try { stampUrls.set(id, cashedStamp(id).toDataURL('image/png')); } catch (e) { return ''; } }
+    return stampUrls.get(id);
+  }
+  function stampHtml(id) {
+    if (ryeReady()) { const u = stampUrl(id); if (u) return '<img class="cashed-stamp" src="' + u + '" alt="" aria-hidden="true">'; }
+    if (!stampFontAsked && document.fonts) {
+      stampFontAsked = true;
+      document.fonts.load('86px Rye').then(() => document.querySelectorAll('span.cashed-stamp[data-id]').forEach((el) => {
+        const u = stampUrl(el.dataset.id); if (!u) return;
+        const img = document.createElement('img'); img.className = 'cashed-stamp'; img.src = u; img.alt = ''; img.setAttribute('aria-hidden', 'true'); el.replaceWith(img);
+      })).catch(() => {});
+    }
+    return '<span class="cashed-stamp text" data-id="' + U.esc(id) + '" aria-hidden="true">CASHED</span>';
+  }
   function slipCard(sl) {
     const b = S.bettor(sl.bettor); if (!b) return '';
     const owner = isOwner(sl.bettor);
@@ -159,7 +196,7 @@
       '<div class="card-head"><a href="#/u/' + esc(b.handle) + '" aria-label="' + esc(b.handle) + '’s profile">' + U.avatar(b, 40) + '</a>' +
       '<div class="who"><div class="name">' + nameLink(b) + sportTag(sl.sport) + '</div><div class="meta">' + esc(meta) + linkedBadge(sl) + '</div></div>' + (sl.result === 'pending' ? '<span class="badge pending"' + verifiedTitle(sl) + '>' + (sl.timeVerified ? I.check(11) + ' ' : '') + esc(U.startText(sl)) + '</span>' : resultBadge(sl.result)) + '</div>' +
       '<div class="slip' + (sl.result === 'won' ? ' has-stamp' : '') + '"><div class="slip-top"><span class="slip-type caps">' + U.sportIcon(sl.sport, 14) + esc(U.sport(sl.sport).label + ' · ' + kindLabel(sl)) + '</span><span class="odds">' + esc(U.slipOdds(sl)) + '</span></div>' +
-      legs + '<div class="rule gold"></div><div class="slip-foot"><span class="muted">Stake ' + U.money(sl.stake) + '</span>' + foot + '</div>' + (sl.result === 'won' ? '<span class="cashed-stamp" aria-hidden="true">CASHED</span>' : '') + '</div>' +
+      legs + '<div class="rule gold"></div><div class="slip-foot"><span class="muted">Stake ' + U.money(sl.stake) + '</span>' + foot + '</div>' + (sl.result === 'won' ? stampHtml(sl.id) : '') + '</div>' +
       (sl.photo ? '<img class="slip-photo" src="' + esc(sl.photo) + '" alt="Photo of the slip">' : '') +
       (sl.note ? '<p class="note">' + esc(sl.note) + '</p>' : '') +
       (actions.length ? '<div class="card-actions">' + actions.join('') + '</div>' : '') +
@@ -923,21 +960,10 @@
     const pay = won ? 'Paid ' + U.money(sl.stake * dec) : lost ? 'Lost ' + U.money(sl.stake) : sl.result === 'push' ? 'Refunded ' + U.money(sl.stake) : 'To win ' + U.money(sl.stake * (dec - 1));
     c.font = '700 42px Inter'; c.fillStyle = won ? WON : lost ? LOST : INK; c.textAlign = 'right'; c.fillText(pay, ix + iw, y + 72); c.textAlign = 'left';
 
-    // CASHED rubber stamp across a winning ticket (same look as .cashed-stamp on the feed cards)
+    // CASHED rubber stamp across a winning ticket (the same drawing the feed cards use)
     if (won) {
+      const stamp = cashedStamp(sl.id);
       c.save(); c.translate(sx + sw - 335, sy + slipPad + slipTopH + legsH / 2 + 10); c.rotate(-0.16);
-      c.font = '86px Rye'; const tw = c.measureText('CASHED').width, bw2 = tw + 80, bh = 128;
-      const stamp = document.createElement('canvas'); stamp.width = bw2 + 20; stamp.height = bh + 20; const t = stamp.getContext('2d');
-      const rrs = (x, y, w, h, rad) => { t.beginPath(); t.moveTo(x + rad, y); t.arcTo(x + w, y, x + w, y + h, rad); t.arcTo(x + w, y + h, x, y + h, rad); t.arcTo(x, y + h, x, y, rad); t.arcTo(x, y, x + w, y, rad); t.closePath(); };
-      // metallic gold: a diagonal gradient with bright highlight bands
-      const metal = t.createLinearGradient(0, 0, stamp.width, stamp.height);
-      [[0, '#8A6A1C'], [0.22, '#D4AF37'], [0.38, '#FFF3C4'], [0.46, '#E8C963'], [0.58, '#A8842A'], [0.72, '#F2D675'], [0.8, '#FFF8DC'], [1, '#B8902E']].forEach(([o, col]) => metal.addColorStop(o, col));
-      t.strokeStyle = metal; t.fillStyle = metal; t.lineWidth = 7; rrs(10, 10, bw2, bh, 18); t.stroke(); t.lineWidth = 2.5; rrs(22, 22, bw2 - 24, bh - 24, 12); t.stroke();
-      t.font = '86px Rye'; t.textAlign = 'center'; t.fillText('CASHED', 10 + bw2 / 2, 10 + bh / 2 + 31);
-      // worn ink: knock out small specks so it reads as a real stamp
-      t.globalCompositeOperation = 'destination-out'; let seed = (sl.id || 'x').split('').reduce((a, ch) => a * 31 + ch.charCodeAt(0) >>> 0, 7);
-      const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
-      for (let i = 0; i < 260; i++) { t.globalAlpha = 0.35 + rnd() * 0.65; t.beginPath(); t.arc(rnd() * stamp.width, rnd() * stamp.height, 0.8 + rnd() * 2.6, 0, Math.PI * 2); t.fill(); }
       c.globalAlpha = 0.95; c.shadowColor = 'rgba(212,175,55,.45)'; c.shadowBlur = 18; c.drawImage(stamp, -stamp.width / 2, -stamp.height / 2); c.restore();
     }
     // record under the ticket
