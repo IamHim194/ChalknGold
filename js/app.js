@@ -245,6 +245,40 @@
       '</div></section>';
   }
 
+  // The games strip glides slowly to the left on its own, like a ticker, and loops. It pauses while someone hovers,
+  // touches, swipes or tabs into it, and stays put for people who turn off motion. Survives re-renders.
+  (function glideGames() {
+    const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let last = 0, holdUntil = 0;
+    const hold = (e) => { if (e.target.closest && e.target.closest('.gs-row')) holdUntil = performance.now() + 3500; };
+    ['pointerdown', 'touchstart', 'wheel', 'focusin'].forEach((ev) => document.addEventListener(ev, hold, { passive: true }));
+    function frame(t) {
+      const row = document.querySelector('.gs-row');
+      if (row && !still) {
+        if (!row.dataset.ready) {
+          row.dataset.ready = '1';
+          // Only loop when the games don't all fit; the copy makes the loop seamless.
+          if (row.scrollWidth > row.clientWidth + 4) {
+            Array.from(row.children).forEach((c) => { const k = c.cloneNode(true); k.setAttribute('aria-hidden', 'true'); k.tabIndex = -1; row.appendChild(k); });
+            row.dataset.loop = '1';
+          }
+        }
+        if (row.dataset.loop) {
+          const half = row.scrollWidth / 2, dt = last ? Math.min(t - last, 50) : 0;
+          if (t > holdUntil && !row.matches(':hover')) {
+            ui.gsPos = ((ui.gsPos || row.scrollLeft) + dt * 0.028) % half;
+            row.scrollLeft = ui.gsPos;
+          } else {
+            if (row.scrollLeft >= half) row.scrollLeft -= half;
+            ui.gsPos = row.scrollLeft;
+          }
+        }
+      }
+      last = t; requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  })();
+
   function viewFeed(tab) {
     if (tab) ui.feedTab = tab;
     const t = ui.feedTab;
