@@ -480,6 +480,11 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .founding { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 2px 7px; border-radius: 999px; vertical-align: middle;
   font: 700 10px/1.4 Inter, system-ui, sans-serif; letter-spacing: .6px; text-transform: uppercase; white-space: nowrap; color: #1A1405;
   background: linear-gradient(135deg, #FFF1B8 0%, #E8C963 35%, #D4AF37 65%, #A8842A 100%); box-shadow: 0 0 0 1px rgba(255,241,184,.35), 0 0 10px rgba(212,175,55,.35); }
+.founding.mini { flex: none; justify-content: center; width: 17px; height: 17px; margin-left: 0; padding: 0; font-size: 10px; line-height: 1; letter-spacing: 0;
+  box-shadow: 0 0 0 1px rgba(255,241,184,.35), 0 0 6px rgba(212,175,55,.3); }
+.row-name { display: flex; align-items: center; gap: 5px; min-width: 0; font-weight: 700; }
+.row-name .row-handle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-name svg { flex: none; }
 .founding.big { margin: 2px 0 0; padding: 5px 12px; font-size: 12px; letter-spacing: .8px; }
 .founding-left { font-size: 13px; color: var(--gold); }
 .founding-offer { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--gold);

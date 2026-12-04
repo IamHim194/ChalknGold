@@ -51,6 +51,9 @@
   // Founding Bettor: one of the first 25 bettors (numbered, permanent).
   const foundingTitle = (b) => 'Founding Bettor #' + b.founding + ': one of the first ' + (S.foundingLimit ? S.foundingLimit() : 25) + ' bettors on ChalknGold';
   const foundingBadge = (b) => b && b.founding ? '<span class="founding" title="' + esc(foundingTitle(b)) + '"><span aria-hidden="true">★</span> Founding</span>' : '';
+  // Small star-only version for tight rows (leaderboard, Top bettors list).
+  const foundingMini = (b) => b && b.founding ? '<span class="founding mini" role="img" aria-label="' + esc(foundingTitle(b)) + '" title="' + esc(foundingTitle(b)) + '">★</span>' : '';
+  const rowName = (b, size) => '<div class="row-name" style="font-size:' + size + 'px"><span class="row-handle">' + esc(b.handle) + '</span>' + (b.verified ? I.verified(14) : '') + foundingMini(b) + '</div>';
   const nameLink = (b) => '<a href="#/u/' + esc(b.handle) + '" style="color:var(--ink)">' + esc(b.handle) + '</a>' + (b.verified ? I.verified(16) : '') + foundingBadge(b);
   const sportTag = (id) => '<span class="sport-tag chalk">' + U.sportIcon(id, 12) + esc(U.sport(id).label) + '</span>';
   const kindLabel = (s) => s.legs.length > 1 ? s.legs.length + '-leg parlay' : 'Straight bet';
@@ -210,7 +213,7 @@
   function topBettorsPanel() {
     const list = S.bettors().slice().sort((a, b) => b.month.units - a.month.units).slice(0, 4);
     return '<aside class="panel" style="display:flex;flex-direction:column;gap:12px"><h2 class="chalk" style="margin:0 0 4px;font-size:18px">Top bettors this month</h2>' +
-      list.map((b) => { const r = recordOf(b); return '<div class="list-row">' + U.avatar(b, 40) + '<div class="grow"><div style="font-weight:600;font-size:14px">' + esc(b.handle) + (b.verified ? I.verified(14) : '') + foundingBadge(b) + '</div><div class="muted" style="font-size:12px">' + r.rate + '% · ' + r.w + '–' + r.l + '</div></div><a href="#/u/' + esc(b.handle) + '" style="font-size:13px;font-weight:700;padding:12px 4px">View</a></div>'; }).join('') +
+      list.map((b) => { const r = recordOf(b); return '<div class="list-row">' + U.avatar(b, 40) + '<div class="grow">' + rowName(b, 14) + '<div class="muted" style="font-size:12px">' + r.rate + '% · ' + r.w + '–' + r.l + '</div></div><a href="#/u/' + esc(b.handle) + '" style="font-size:13px;font-weight:700;padding:12px 4px">View</a></div>'; }).join('') +
       (list.some((b) => b.month.w + b.month.l > 0) ? '' : '<p class="muted" style="margin:0;font-size:13px">No graded slips this month yet.</p>') +
       '<a class="btn btn-line btn-sm" href="#/leaderboard">Full leaderboard</a></aside>';
   }
@@ -360,7 +363,7 @@
     return shell('leaders', '<div class="page narrow r"><div class="page-head"><div><h1 class="title">Leaderboard</h1><div class="subtitle">Ranked by win rate, then profit in units. Records are marked by bettors; automatic grading comes later.</div></div></div>' +
       '<div style="display:flex;flex-direction:column;gap:14px;margin-bottom:20px">' + sportChips(ui.lbSport, 'lb-sport') + '<div class="pills">' + perBtns + '</div></div>' +
       '<div style="display:flex;justify-content:space-between;color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.8px;margin:0 4px 10px"><span>TOP ' + esc(label) + '</span><span>WIN % · PROFIT</span></div>' +
-      '<div style="display:flex;flex-direction:column;gap:10px">' + (rows.length ? rows.map((x, i) => '<a class="lb-row' + (i === 0 ? ' top1' : '') + '" href="#/u/' + esc(x.b.handle) + '"><span class="lb-rank">' + (i + 1) + '</span>' + U.avatar(x.b, 44) + '<div style="flex:1;min-width:0"><div style="font-weight:700">' + esc(x.b.handle) + (x.b.verified ? I.verified(14) : '') + foundingBadge(x.b) + '</div><div class="muted" style="font-size:13px">' + x.w + '–' + x.l + (per === 'month' ? ' this month' : per === 'd90' ? ' in 90 days' : ' all time') + '</div></div><div style="text-align:right"><div class="display gold" style="font-weight:700;font-size:20px">' + x.rate + '%</div><div style="font-size:13px;color:' + (x.units >= 0 ? 'var(--won)' : 'var(--lost)') + '">' + (x.units >= 0 ? '+' : '') + x.units.toFixed(1) + 'u</div></div></a>').join('') : (launching() && ui.lbSport === 'all' ? launchPanel(true) : '<div class="panel empty">No graded slips for this sport yet.</div>')) + '</div></div>');
+      '<div style="display:flex;flex-direction:column;gap:10px">' + (rows.length ? rows.map((x, i) => '<a class="lb-row' + (i === 0 ? ' top1' : '') + '" href="#/u/' + esc(x.b.handle) + '"><span class="lb-rank">' + (i + 1) + '</span>' + U.avatar(x.b, 44) + '<div style="flex:1;min-width:0">' + rowName(x.b, 16) + '<div class="muted" style="font-size:13px">' + x.w + '–' + x.l + (per === 'month' ? ' this month' : per === 'd90' ? ' in 90 days' : ' all time') + '</div></div><div style="text-align:right"><div class="display gold" style="font-weight:700;font-size:20px">' + x.rate + '%</div><div style="font-size:13px;color:' + (x.units >= 0 ? 'var(--won)' : 'var(--lost)') + '">' + (x.units >= 0 ? '+' : '') + x.units.toFixed(1) + 'u</div></div></a>').join('') : (launching() && ui.lbSport === 'all' ? launchPanel(true) : '<div class="panel empty">No graded slips for this sport yet.</div>')) + '</div></div>');
   }
 
   function viewProfile(handle, tab) {
