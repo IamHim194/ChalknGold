@@ -805,22 +805,42 @@
       '</div></div>');
   }
 
+  // Monthly price. Typing, the +/− buttons and the preset chips only update the numbers below in place (no full
+  // re-render), so tapping fast doesn't make the page jump.
+  function priceRest(p, b) {
+    const ok = p.price >= 5 && p.price <= 100 && Number.isInteger(p.price);
+    const subsN = b.subs || 0, drop = ok && p.price < b.price;
+    const opt = (v, t, s) => '<button type="button" class="option" role="radio" aria-checked="' + (p.mode === v) + '" data-act="price-mode" data-v="' + v + '"><span class="radio"><i></i></span><span><span class="t">' + t + '</span><br><span class="s">' + s + '</span></span></button>';
+    return (drop ? '<div class="banner" style="margin-top:20px;font-size:14px">Lowering your price: all ' + subsN.toLocaleString() + ' current subscribers pay $' + p.price + ' starting at their next renewal, with no waiting. They’ll get an email with the good news.</div>' :
+      '<div class="field" style="margin-top:20px"><span class="lab">Your ' + subsN.toLocaleString() + ' current subscribers</span><div role="radiogroup" style="display:flex;flex-direction:column;gap:8px">' + opt('keep', 'Keep their current price', 'Only new subscribers pay the new price. Best for keeping fans.') + opt('all', 'Change it for everyone', 'Each subscriber gets an email and an in-app notice. The new price starts at their first renewal at least 7 days from now, and they can cancel before then.') + '</div></div>') +
+      (p.mode === 'all' || drop ? '<div class="field" style="margin-top:16px"><label class="lab" for="pr-msg">Message to your subscribers · <span id="pr-count">' + p.msg.length + '</span>/200</label><textarea class="input" id="pr-msg" maxlength="200" data-input="price-msg" placeholder="Why the price is changing">' + esc(p.msg) + '</textarea></div>' : '') +
+      '<div class="hint bad" id="pr-err" role="alert" style="margin-top:8px">' + (ok ? '' : 'Enter a whole number between $5 and $100.') + '</div><button class="btn btn-gold btn-lg btn-block" style="margin-top:12px" data-act="price-save"' + (!ok || p.price === b.price ? ' disabled' : '') + '>' + (!ok ? 'Enter a price' : p.price === b.price ? 'No change' : 'Update price to $' + p.price + '/month') + '</button>';
+  }
+  function priceNums(p) {
+    const ok = p.price >= 5 && p.price <= 100;
+    return '<div class="kv"><span class="k">Fan pays</span><span>' + (ok ? '$' + p.price.toFixed(2) : '—') + '</span></div><div class="kv"><span class="k">Platform fee (20%)</span><span>' + (ok ? '−$' + (p.price * 0.2).toFixed(2) : '—') + '</span></div><div class="rule gold"></div><div class="kv total"><span>You keep per subscriber</span><span class="gold">' + (ok ? '$' + (p.price * 0.8).toFixed(2) : '—') + '</span></div>';
+  }
+  // Updates the price page in place. `fromInput`: the bettor is typing, so leave the box alone.
+  function priceUpdate(fromInput) {
+    const p = ui.price, b = S.bettor(me().username);
+    const inp = document.getElementById('pr-val');
+    if (!inp || !b) return rerender();
+    if (!fromInput) inp.value = isFinite(p.price) ? p.price : '';
+    document.querySelectorAll('[data-act="price-set"]').forEach((c) => c.setAttribute('aria-pressed', String(+c.dataset.v === p.price)));
+    document.getElementById('pr-nums').innerHTML = priceNums(p);
+    const rest = document.getElementById('pr-rest'), focused = document.activeElement && document.activeElement.id === 'pr-msg';
+    rest.innerHTML = priceRest(p, b);
+    if (focused) { const m = document.getElementById('pr-msg'); if (m) { m.focus(); m.setSelectionRange(m.value.length, m.value.length); } }
+  }
   function viewPrice() {
     const block = bettorOnly('#/settings/price'); if (block) return block;
     const u = me(); const b = S.bettor(u.username);
     const p = ui.price && ui.price.h === b.handle ? ui.price : (ui.price = { h: b.handle, price: b.price, mode: 'keep', msg: '' });
-    const fee = (p.price * 0.2).toFixed(2), keep = (p.price * 0.8).toFixed(2);
-    const subsN = b.subs || 0;
-    const drop = p.price < b.price;
-    const opt =(v, t, s) => '<button type="button" class="option" role="radio" aria-checked="' + (p.mode === v) + '" data-act="price-mode" data-v="' + v + '"><span class="radio"><i></i></span><span><span class="t">' + t + '</span><br><span class="s">' + s + '</span></span></button>';
     return shell('', '<div class="page slim r"><div class="page-head"><div><h1 class="title">Monthly price</h1><div class="subtitle">Current price ' + U.money(b.price) + '/month</div></div></div>' +
-      '<div class="panel" style="display:flex;flex-direction:column;gap:16px;align-items:center"><div class="stepper"><button aria-label="Lower price" data-act="price-step" data-v="-1">−</button><div><div class="val" aria-live="polite">$' + p.price + '</div><div class="muted" style="text-align:center;font-size:13px">per month</div></div><button aria-label="Raise price" data-act="price-step" data-v="1">+</button></div>' +
+      '<div class="panel" style="display:flex;flex-direction:column;gap:16px;align-items:center"><div class="stepper"><button type="button" aria-label="Lower price" data-act="price-step" data-v="-1">−</button><div><label class="val price-box" for="pr-val"><span aria-hidden="true">$</span><input id="pr-val" class="price-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" aria-label="Monthly price in dollars" data-input="price-val" value="' + p.price + '"></label><div class="muted" style="text-align:center;font-size:13px">per month · tap to type</div></div><button type="button" aria-label="Raise price" data-act="price-step" data-v="1">+</button></div>' +
       '<div class="pills" style="justify-content:center">' + [10, 15, 20, 25, 30].map((v) => '<button type="button" class="chip" aria-pressed="' + (v === p.price) + '" data-act="price-set" data-v="' + v + '">$' + v + '</button>').join('') + '</div><div class="muted" style="font-size:13px">Between $5 and $100</div></div>' +
-      '<div class="panel" style="margin-top:16px;display:flex;flex-direction:column;gap:10px"><div class="kv"><span class="k">Fan pays</span><span>$' + p.price + '.00</span></div><div class="kv"><span class="k">Platform fee (20%)</span><span>−$' + fee + '</span></div><div class="rule gold"></div><div class="kv total"><span>You keep per subscriber</span><span class="gold">$' + keep + '</span></div></div>' +
-      (drop ? '<div class="banner" style="margin-top:20px;font-size:14px">Lowering your price: all ' + subsN.toLocaleString() + ' current subscribers pay $' + p.price + ' starting at their next renewal, with no waiting. They’ll get an email with the good news.</div>' :
-      '<div class="field" style="margin-top:20px"><span class="lab">Your ' + subsN.toLocaleString() + ' current subscribers</span><div role="radiogroup" style="display:flex;flex-direction:column;gap:8px">' + opt('keep', 'Keep their current price', 'Only new subscribers pay the new price. Best for keeping fans.') + opt('all', 'Change it for everyone', 'Each subscriber gets an email and an in-app notice. The new price starts at their first renewal at least 7 days from now, and they can cancel before then.') + '</div></div>') +
-      (p.mode === 'all' || drop ? '<div class="field" style="margin-top:16px"><label class="lab" for="pr-msg">Message to your subscribers · <span id="pr-count">' + p.msg.length + '</span>/200</label><textarea class="input" id="pr-msg" maxlength="200" data-input="price-msg" placeholder="Why the price is changing">' + esc(p.msg) + '</textarea></div>' : '') +
-      '<div class="hint bad" id="pr-err" role="alert" style="margin-top:8px"></div><button class="btn btn-gold btn-lg btn-block" style="margin-top:12px" data-act="price-save"' + (p.price === b.price ? ' disabled' : '') + '>' + (p.price === b.price ? 'No change' : 'Update price to $' + p.price + '/month') + '</button></div>');
+      '<div class="panel" id="pr-nums" style="margin-top:16px;display:flex;flex-direction:column;gap:10px">' + priceNums(p) + '</div>' +
+      '<div id="pr-rest">' + priceRest(p, b) + '</div></div>');
   }
 
   // ID check: confirms age and the state the person lives in from their driver's license or state ID.
@@ -1491,11 +1511,13 @@
       catch (e) { document.getElementById('ep-err').textContent = 'That photo is too big to save in the demo. Try a smaller one.'; return; }
       const h = ui.edit.h; ui.edit = null; U.toast('Profile saved'); go('#/u/' + h);
     },
-    'price-step': (el) => { ui.price.price = Math.max(5, Math.min(100, ui.price.price + +el.dataset.v)); rerender(); },
-    'price-set': (el) => { ui.price.price = +el.dataset.v; rerender(); },
-    'price-mode': (el) => { ui.price.mode = el.dataset.v; rerender(); },
+    'price-step': (el) => { const cur = isFinite(ui.price.price) ? Math.round(ui.price.price) : S.bettor(me().username).price; ui.price.price = Math.max(5, Math.min(100, cur + +el.dataset.v)); priceUpdate(); },
+    'price-set': (el) => { ui.price.price = +el.dataset.v; priceUpdate(); },
+    'price-mode': (el) => { ui.price.mode = el.dataset.v; priceUpdate(); },
     'price-save': async (el) => {
-      const p = ui.price; const c = M.checkText(p.msg); if (!c.ok) { document.getElementById('pr-err').textContent = c.msg; return; }
+      const p = ui.price;
+      if (!(Number.isInteger(p.price) && p.price >= 5 && p.price <= 100)) { document.getElementById('pr-err').textContent = 'Enter a whole number between $5 and $100.'; return; }
+      const c = M.checkText(p.msg); if (!c.ok) { document.getElementById('pr-err').textContent = c.msg; return; }
       if (API.on()) {
         el.disabled = true;
         try { await API.call('/api/bettor/price', { price: p.price, mode: p.mode, message: p.msg.trim() }); }
@@ -1617,11 +1639,14 @@
     else if (k === 'post-photo') { try { ui.post.photo = await U.shrinkImage(el.files[0], 900); rerender(); } catch (err) { U.toast(err.message); } }
     else if (k === 'edit-bio') { ui.edit.bio = el.value; document.getElementById('ep-count').textContent = el.value.length; document.getElementById('ep-err').textContent = ''; }
     else if (k === 'edit-photo') { try { ui.edit.photo = await U.shrinkImage(el.files[0], 256); rerender(); } catch (err) { U.toast(err.message); } }
+    else if (k === 'price-val') { const d = el.value.replace(/\D/g, '').slice(0, 3); if (d !== el.value) el.value = d; ui.price.price = d ? parseInt(d, 10) : NaN; priceUpdate(true); }
     else if (k === 'price-msg') { ui.price.msg = el.value; document.getElementById('pr-count').textContent = el.value.length; }
     else if (k === 'id-field') { ui.verify[el.dataset.k] = el.value; const u = me(); const pr = idProblems(ui.verify, u); document.getElementById('id-check').innerHTML = idCheckHtml(pr, ui.verify); document.getElementById('verify-next').disabled = !!pr.block; }
     else if (k === 'verify-file') { const f = el.files[0]; if (f && /^image\//.test(f.type)) { ui.verify[el.dataset.k] = URL.createObjectURL(f); rerender(); } }
   });
   document.addEventListener('change', (e) => {
+    // Price box: when the bettor leaves it, pull an out-of-range number back into $5–$100.
+    if (e.target.id === 'pr-val' && ui.price && isFinite(ui.price.price)) { ui.price.price = Math.max(5, Math.min(100, ui.price.price)); priceUpdate(); return; }
     if (e.target.matches('select[data-input="leg-game"]')) { ui.post.legs[+e.target.dataset.i].gameId = e.target.value; rerender(); return; }
     if (e.target.matches('select[data-input="post-field"]')) { ui.post[e.target.dataset.k] = e.target.value; if (e.target.dataset.k === 'sport') { ui.post.legs.forEach((l) => { l.gameId = ''; }); rerender(); } } if (e.target.id === 'su-s' || e.target.id === 'su-t') signupCheck(); });
 

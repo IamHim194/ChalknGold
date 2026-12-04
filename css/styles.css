@@ -403,7 +403,14 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .foot { max-width: 1200px; margin: 0 auto; padding: 24px; color: var(--muted); font-size: 12px; line-height: 1.6; border-top: 1px solid #1A1A1A; display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; }
 .stepper { display: flex; align-items: center; justify-content: center; gap: 18px; }
 .stepper .val { font-family: var(--display); font-size: 56px; font-weight: 700; color: var(--gold); min-width: 140px; text-align: center; }
-.stepper button { width: 52px; height: 52px; border-radius: 26px; border: 1px solid var(--gold); background: var(--panel); color: var(--ink); font-size: 24px; }
+.stepper button { width: 52px; height: 52px; border-radius: 26px; border: 1px solid var(--gold); background: var(--panel); color: var(--ink); font-size: 24px; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; flex: none; }
+.stepper button:active { background: var(--gold-deep); transform: scale(.94); }
+.stepper .chip, .pills .chip { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+/* typeable price: looks like the big number, works like an input */
+.price-box { display: flex; align-items: center; justify-content: center; cursor: text; border-bottom: 2px dashed var(--gold-dim); padding: 0 6px; }
+.price-box:focus-within { border-bottom-color: var(--gold); }
+.price-input { width: 3ch; background: none; border: 0; outline: none; padding: 0; color: inherit; font: inherit; text-align: left; caret-color: var(--gold); }
+
 .banner > svg, .list-row > svg { flex-shrink: 0; }
 .modal p.fine { font-size: 12px; color: var(--muted); }
 
