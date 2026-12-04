@@ -299,7 +299,7 @@ textarea.input { height: auto; min-height: 96px; padding: 12px 14px; resize: ver
 @media (max-width: 760px) { .auth-hero { padding: 32px 20px; border-right: none; border-bottom: 1px solid var(--gold); flex-basis: 100%; } .auth-hero .logo { font-size: 32px; } .auth-hero p { font-size: 17px; } }
 
 /* Breathing gold glow behind the sign-up logo: brightens, fades, comes back (first impression). */
-.auth-hero { position: relative; isolation: isolate; }
+.auth-hero { position: relative; isolation: isolate; overflow: hidden; } /* keeps the breathing glow inside the panel, so the page height never changes (no scrollbar flicker) */
 @media (max-width: 760px) { .auth-hero { --glow-x: 30%; --glow-y: 30%; --glow-w: 420px; --glow-h: 260px; } }
 .auth-hero::before {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
