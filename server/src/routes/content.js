@@ -1,14 +1,15 @@
 // Everything people post and see: bettor profiles, slips, chat rooms, pinned messages, reactions, reports,
 // responsible-gaming tools and admin actions. The server decides who may see what: subscriber-only picks never
 // leave the server for someone who hasn't paid.
+import { randomBytes } from 'node:crypto';
 import { queueSlipAlert } from '../alerts.js';
 import { Router } from 'express';
 import { config } from '../config.js';
 import express from 'express';
-import { db, save, put, del, newId } from '../db.js';
-import { requireUser, requireAdmin, currentUser, endAllSessions, endSession } from '../auth.js';
+import { db, save, put, del, newId, findUser } from '../db.js';
+import { requireUser, requireAdmin, currentUser, endAllSessions, endSession, hashPassword } from '../auth.js';
 import { checkText } from '../moderation.js';
-import { publicMe } from './accounts.js';
+import { publicMe, TERMS_VERSION } from './accounts.js';
 import { firstNewRenewal } from './bettors.js';
 import { stripe } from '../stripe.js';
 import { sendMail, mailMode } from '../mailer.js';
@@ -54,16 +55,18 @@ function publicSlip(s, viewer, counts) {
   return { id, bettor, sport, kind, odds, stake, startsAt, postedAt, visibility, result, live: !!s.live, tailing, locked: true, timeVerified: !!s.timeVerified, legs: s.legs.map(() => ({})), note: '', photo: '', linked: !!s.shareUrl, book: s.shareUrl ? s.book : '' };
 }
 
-function liveBettors() {
+// Test accounts (made from the admin page) are hidden from everyone except admins and other test accounts.
+const seesTest = (viewer) => !!viewer && (viewer.role === 'admin' || !!viewer.test);
+function liveBettors(viewer) {
   const subsCount = {};
   for (const s of Object.values(db().subscriptions)) if (LIVE.includes(s.status)) subsCount[s.handle] = (subsCount[s.handle] || 0) + 1;
   const records = bettorRecords();
-  return Object.values(db().users).filter((u) => u.role === 'bettor' && !u.banned && !(db().bettors[u.username] || {}).closed).map((u) => {
+  return Object.values(db().users).filter((u) => u.role === 'bettor' && !u.banned && !(db().bettors[u.username] || {}).closed && (!u.test || seesTest(viewer))).map((u) => {
     const p = db().profiles[u.username] || {}, pay = db().bettors[u.username] || {};
     return { handle: u.username, initials: u.username.slice(0, 2).toUpperCase(), avBg: '#3A2F12', avFg: '#E8C963',
       bio: p.bio || '', sports: p.sports || [], photo: p.photo || '', price: pay.price || p.price || 10, subs: subsCount[u.username] || 0,
       verified: u.verify === 'verified', founding: u.founding > 0 ? u.founding : 0, ...(records[u.username] || emptyRecord()), serverRecord: true,
-      joined: new Date(u.created).toISOString().slice(0, 10), isNew: u.created > Date.now() - 30 * D, canCharge: !!pay.transfersActive };
+      test: !!u.test, joined: new Date(u.created).toISOString().slice(0, 10), isNew: u.created > Date.now() - 30 * D, canCharge: !!pay.transfersActive };
   });
 }
 
@@ -95,7 +98,7 @@ content.get('/bootstrap', (req, res) => {
   const u = currentUser(req);
   if (u) rgLimit(u);
   const counts = reactCounts(u);
-  const bettors = liveBettors();
+  const bettors = liveBettors(u);
   const handles = new Set(bettors.map((b) => b.handle));
   const slips = Object.values(db().slips).filter((s) => !s.removed && handles.has(s.bettor)).sort((a, b) => b.postedAt - a.postedAt).slice(0, 500).map((s) => publicSlip(s, u, counts));
   const pins = {};
@@ -344,6 +347,29 @@ content.post('/admin/founding', requireAdmin, (req, res) => {
   setFounding(u, !!req.body.on);
   res.json({ founding: u.founding, foundingLeft: foundingLeft() });
 });
+// Test accounts: a bettor and a fan for trying the site end to end. Hidden from the public, never founding bettors, and
+// no emails are sent to them (their addresses end in .invalid). Each click makes new passwords, shown once to the admin.
+content.post('/admin/test-accounts', requireAdmin, async (req, res) => {
+  const testKey = /_test_/.test(config.stripeKey);
+  const out = [];
+  for (const [username, role] of [['TestBettor', 'bettor'], ['TestFan', 'fan']]) {
+    const old = findUser(username);
+    if (old && !old.test) return bad(res, `The name ${username} already belongs to a real account.`);
+    const password = 'Test-' + randomBytes(9).toString('base64url') + '7';
+    const u = old || { username, email: username.toLowerCase() + '@test.invalid', role, birthday: '1990-01-01', state: 'NJ', verify: 'none', emailVerified: false, strikes: 0, banned: false, created: Date.now(), termsVersion: TERMS_VERSION, termsAt: Date.now(), test: true };
+    u.passHash = await hashPassword(password);
+    if (role === 'bettor') {
+      db().profiles[username] ||= { bio: 'Test account (only admins and test accounts can see it).', sports: ['nba', 'nfl'], price: 10 };
+      u.bettorAt ||= Date.now();
+      if (testKey) { u.verify = 'verified'; u.idVerified = true; u.verifiedAt ||= Date.now(); } // so subscriber slips and test subscriptions work
+    }
+    db().users[username] = u;
+    out.push({ username, role, password });
+  }
+  save();
+  res.json({ accounts: out, testMode: testKey });
+});
+
 content.post('/admin/verify', requireAdmin, (req, res) => {
   const u = db().users[req.body?.username];
   if (!u) return bad(res, 'User not found.', 404);

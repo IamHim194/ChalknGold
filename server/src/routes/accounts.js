@@ -9,7 +9,7 @@ import { sendMail } from '../mailer.js';
 import { checkKey } from '../alerts.js';
 
 export const accounts = Router();
-const TERMS_VERSION = '2026-12-02';
+export const TERMS_VERSION = '2026-12-02';
 const EMAIL_RE = /^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$/;
 
 // What the browser is allowed to know about the logged-in user.

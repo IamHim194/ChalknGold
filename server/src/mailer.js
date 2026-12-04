@@ -27,6 +27,8 @@ async function sendResend({ to, subject, text, html, headers }) {
 }
 
 export async function sendMail({ to, subject, text, html, headers }) {
+  // Test accounts use addresses ending in .invalid: never send to those.
+  if (/\.invalid$/i.test(String(to || '').trim())) return { skipped: true };
   if (RESEND_KEY) return sendResend({ to, subject, text, html, headers });
   if (transport) return transport.sendMail({ from: FROM, to, subject, text, html, headers });
   const dir = new URL('../data/', import.meta.url); if (!existsSync(dir)) mkdirSync(dir, { recursive: true });

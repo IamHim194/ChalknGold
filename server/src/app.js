@@ -49,7 +49,7 @@ app.get('/', (req, res) => res.set('Cache-Control', 'no-cache').sendFile(site + 
 const indexHtml = () => readFileSync(site + 'index.html', 'utf8');
 function bettorPage(req, res, next) {
   const u = findUser(String(req.params.handle || ''));
-  if (!u || u.role !== 'bettor' || u.banned || !/^[\w.-]{2,30}$/.test(req.params.handle)) return next();
+  if (!u || u.role !== 'bettor' || u.banned || u.test || !/^[\w.-]{2,30}$/.test(req.params.handle)) return next();
   const r = bettorRecords()[u.username] || emptyRecord();
   const { w, l } = r.record, rate = w + l ? Math.round((w / (w + l)) * 100) : 0;
   const price = db().bettors[u.username]?.price || db().profiles[u.username]?.price || 10;

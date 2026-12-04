@@ -1089,6 +1089,7 @@
       '<p class="muted" style="font-size:13px">' + (S.live ? 'Strikes: 3 strikes and the account is banned and logged out.' : 'Strike rule in this demo: 3 strikes and the account is banned. The plan still has to settle the real rule.') + '</p>' +
       (S.live ? '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Email</h2><div class="panel" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="muted" style="flex:1;min-width:200px">Send a test email to your own address to check that confirmation and reset emails go out.</span><button class="btn btn-sm btn-gold" data-act="admin-test-email">Send test email</button></div>' : '') +
       (S.live ? adminGames() : '') +
+      (S.live ? '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Test accounts</h2><div class="panel" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="muted" style="flex:1;min-width:200px">A test bettor and a test fan for trying posting, live bets and subscriptions. Hidden from the public, no founding spot, no emails.</span><button class="btn btn-line btn-sm" data-act="admin-test-accounts">Create test accounts</button></div>' : '') +
       '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Accounts</h2><div class="panel scroll-x"><table class="tbl"><thead><tr><th>User</th><th>State</th><th>Type</th><th>ID</th><th>Last pay location</th><th>Strikes</th><th>Status</th>' + (S.live ? '<th>Founding</th>' : '') + '</tr></thead><tbody>' +
       st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.role) + '</td><td>' + (x.role === 'admin' ? '—' : esc(x.verify) + (x.idState ? ' (' + esc(x.idState) + ')' : '') +
           (S.live && S.testMode && S.testMode() && x.verify !== 'verified' ? ' <button class="btn btn-sm btn-quiet" data-act="admin-verify" data-user="' + esc(x.username) + '" data-v="verified" title="Test mode only: lets this account make test subscriptions">Verify (test)</button>' : '')) + '</td><td>' + (x.lastLoc ? esc(x.lastLoc.code) + ' · ' + U.rel(x.lastLoc.at) + (x.lastLoc.how === 'demo' ? ' (demo pick)' : '') : '—') + '</td><td>' + (x.strikes || 0) + '</td><td>' + (x.banned ? '<span class="badge lost">BANNED</span>' : '<span class="badge outline">Active</span>') + '</td>' +
@@ -1562,6 +1563,19 @@
       el.disabled = true;
       try { const r = await window.CNG_API.call('/api/admin/founding', { username: el.dataset.user, on }); U.toast(on ? 'Founding Bettor #' + r.founding + ' given' : 'Badge removed. ' + r.foundingLeft + ' spots left'); await S.refresh(); }
       catch (e) { U.toast(e.message); el.disabled = false; }
+    },
+    'admin-test-accounts': async (el) => {
+      if (!confirm('Make (or reset) the test accounts TestBettor and TestFan? Any old passwords for them stop working.')) return;
+      el.disabled = true;
+      try {
+        const r = await window.CNG_API.call('/api/admin/test-accounts', {});
+        U.modal('<h2>Test accounts</h2><p class="muted" style="margin:0 0 12px;font-size:14px">Save these passwords now. They’re shown only once; click the button again for new ones.</p>' +
+          '<div class="panel" style="display:flex;flex-direction:column;gap:12px;font-size:15px">' + r.accounts.map((a) => '<div><b>' + esc(a.username) + '</b> <span class="muted">(' + (a.role === 'bettor' ? 'bettor' : 'fan') + ')</span><br>Password: <code style="user-select:all">' + esc(a.password) + '</code></div>').join('') + '</div>' +
+          '<p class="muted" style="font-size:13px;line-height:1.5;margin:12px 0 0">Log out, then log in with one of these in a private window. Only you and the test accounts can see them: they’re hidden from the feed, leaderboard and search, never get a founding spot and never get emails.' + (r.testMode ? ' TestBettor is already ID-verified (test mode).' : '') + '</p>' +
+          '<div class="modal-actions"><button class="btn btn-gold" data-act="close-modal">Done</button></div>', { label: 'Test accounts' });
+        await S.refresh?.();
+      } catch (e) { U.toast(e.message); }
+      el.disabled = false;
     },
     'admin-test-email': async (el) => {
       el.disabled = true;

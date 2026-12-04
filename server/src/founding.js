@@ -11,14 +11,14 @@ export const foundingLeft = () => Math.max(0, FOUNDING_LIMIT - holders().filter(
 
 // Gives the next number to a new bettor while spots are left. The caller saves.
 export function claimFounding(u) {
-  if (!u || u.role !== 'bettor' || u.founding > 0 || u.foundingRevoked || foundingLeft() <= 0) return false;
+  if (!u || u.role !== 'bettor' || u.test || u.founding > 0 || u.foundingRevoked || foundingLeft() <= 0) return false;
   u.founding = nextNumber(); u.foundingAt = Date.now();
   return true;
 }
 
 // For bettors who joined before the badge existed: in the order they became bettors.
 export function backfillFounding() {
-  const waiting = Object.values(db().users).filter((u) => u.role === 'bettor' && !(u.founding > 0) && !u.foundingRevoked)
+  const waiting = Object.values(db().users).filter((u) => u.role === 'bettor' && !u.test && !(u.founding > 0) && !u.foundingRevoked)
     .sort((a, b) => (a.bettorAt || a.created) - (b.bettorAt || b.created));
   let changed = false;
   for (const u of waiting) if (claimFounding(u)) changed = true;

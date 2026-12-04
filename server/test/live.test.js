@@ -87,3 +87,33 @@ test('live results count in the record and are also shown on their own', async (
   assert.deepEqual(r.record, { w: 1, l: 1, p: 0 });
   assert.equal(r.live.w, 1); assert.equal(r.live.l, 1);
 });
+
+test('admin test accounts: hidden from the public, no founding spot, can log in and post', async () => {
+  const boss = {}, pub = {}, tb = {};
+  await signup(boss, 'ChiefBoss'); db().users.ChiefBoss.role = 'admin'; save();
+  await signup(pub, 'PublicPat');
+  assert.equal((await call('/api/admin/test-accounts', { j: pub, body: {} })).status, 403);
+  const r = await call('/api/admin/test-accounts', { j: boss, body: {} });
+  assert.equal(r.status, 200);
+  const bot = r.json.accounts.find((a) => a.username === 'TestBettor');
+  assert.match(bot.password, /^Test-[\w-]+7$/);
+  assert.ok(db().users.TestBettor.test && !(db().users.TestBettor.founding > 0));
+  assert.equal(db().users.TestBettor.verify, 'verified'); // test Stripe key
+  // log in and post
+  assert.equal((await call('/api/auth/login', { j: tb, body: { name: 'TestBettor', password: bot.password } })).status, 200);
+  assert.equal((await live(tb)).status, 200);
+  // the public can't see it; admins and test accounts can
+  const names = async (j) => (await call('/api/bootstrap', { j })).json.bettors.map((b) => b.handle);
+  assert.ok(!(await names(pub)).includes('TestBettor'));
+  assert.ok(!(await names({})).includes('TestBettor'));
+  assert.ok((await names(boss)).includes('TestBettor'));
+  assert.ok((await names(tb)).includes('TestBettor'));
+  assert.ok(!(await call('/api/bootstrap', { j: pub })).json.slips.some((s) => s.bettor === 'TestBettor'));
+  // clicking again resets the password; the old one stops working
+  const r2 = await call('/api/admin/test-accounts', { j: boss, body: {} });
+  assert.notEqual(r2.json.accounts[0].password, bot.password);
+  assert.equal((await call('/api/auth/login', { j: {}, body: { name: 'TestBettor', password: bot.password } })).status, 401);
+  // founding backfill skips test accounts
+  const { backfillFounding } = await import('../src/founding.js');
+  backfillFounding(); assert.ok(!(db().users.TestBettor.founding > 0));
+});
