@@ -841,79 +841,96 @@
   // Subscriber-only picks that haven't started stay hidden in the picture, even when the bettor shares them.
   const profileLink = (b) => SITE + '/u/' + b.handle;
   const canShareSlip = (sl) => sl && (sl.result === 'won' || (sl.result === 'pending' && sl.startsAt > Date.now() && (isOwner(sl.bettor) || (sl.visibility === 'free' && canSee(sl)))));
+  // The picture is the slip "ticket" exactly as it looks in the feed, made big, with the logo above and the link below.
   async function drawShareImage(sl) {
     const b = S.bettor(sl.bettor), r = recordOf(b), dec = U.slipDec(sl);
     const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const c = cv.getContext('2d');
-    try { await Promise.all(['56px Rye', '700 150px "Space Grotesk"', '700 44px "Cabin Sketch"', '700 40px Inter', '500 30px Inter'].map((f) => document.fonts.load(f))); } catch (e) { /* system fonts then */ }
-    const GOLD = '#D4AF37', INK = '#F4F1E8', MUTED = '#9AA0A8';
+    try { await Promise.all(['64px Rye', '700 44px "Space Grotesk"', '700 40px "Cabin Sketch"', '700 40px Inter', '600 28px Inter', '500 28px Inter'].map((f) => document.fonts.load(f))); } catch (e) { /* system fonts then */ }
+    const GOLD = '#D4AF37', GOLD_DIM = '#6B5A22', INK = '#E6E8EB', MUTED = '#9AA3AE', PANEL = '#171B22', WON = '#4ADE80', LOST = '#F87171';
     const gold = (y0, y1) => { const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, '#FFF1B8'); g.addColorStop(0.45, '#E8C963'); g.addColorStop(1, '#A8842A'); return g; };
     const rr = (x, y, w, h, rad) => { c.beginPath(); c.moveTo(x + rad, y); c.arcTo(x + w, y, x + w, y + h, rad); c.arcTo(x + w, y + h, x, y + h, rad); c.arcTo(x, y + h, x, y, rad); c.arcTo(x, y, x + w, y, rad); c.closePath(); };
     const fit = (txt, font, size, maxW) => { let n = size; c.font = font.replace('{}', n); while (c.measureText(txt).width > maxW && n > 18) { n -= 2; c.font = font.replace('{}', n); } let t = txt; while (c.measureText(t).width > maxW && t.length > 3) t = t.slice(0, -2) + '…'; return t; };
-    // background + gold frame
+    const pill = (txt, x, y, h, font, fill, stroke, color, alignRight) => { c.font = font; const w = c.measureText(txt).width + h; const px = alignRight ? x - w : x; rr(px, y, w, h, h / 2); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.lineWidth = 2; c.strokeStyle = stroke; c.stroke(); } c.fillStyle = color; c.textAlign = 'center'; c.fillText(txt, px + w / 2, y + h * 0.68); c.textAlign = 'left'; return w; };
+
+    // what the ticket holds
+    const locked = sl.result === 'pending' && sl.visibility === 'subs';
+    const legs = locked ? [] : sl.legs.slice(0, sl.legs.length > 4 ? 3 : 4);
+    const more = locked ? 0 : sl.legs.length - legs.length;
+    const legH = 104, legsH = locked ? 230 : legs.length * legH + (more ? 64 : 0);
+    const headH = 150, slipPad = 40, slipTopH = 70, footH = 110;
+    const slipH = slipPad + slipTopH + legsH + footH + 20, cardH = headH + slipH + 50;
+
+    // background
     c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
-    const glow = c.createRadialGradient(W / 2, 330, 40, W / 2, 330, 700); glow.addColorStop(0, 'rgba(212,175,55,.20)'); glow.addColorStop(1, 'rgba(212,175,55,0)'); c.fillStyle = glow; c.fillRect(0, 0, W, H);
-    rr(40, 40, W - 80, H - 80, 44); c.lineWidth = 4; c.strokeStyle = GOLD; c.stroke();
-    // logo
-    c.textBaseline = 'alphabetic'; c.font = '56px Rye'; c.fillStyle = INK; c.fillText('CHALK', 96, 150);
-    let x = 96 + c.measureText('CHALK ').width; c.fillStyle = gold(100, 160); c.fillText('N GOLD', x, 150);
-    // status pill
-    const won = sl.result === 'won', pill = won ? 'CASHED' : 'NEW PICK';
-    c.font = '700 30px Inter'; const pw = c.measureText(pill).width + 56;
-    rr(W - 96 - pw, 98, pw, 64, 32); c.fillStyle = won ? '#1F7A45' : GOLD; c.fill();
-    c.fillStyle = won ? '#E9FFF1' : '#111'; c.textAlign = 'center'; c.fillText(pill, W - 96 - pw / 2, 141); c.textAlign = 'left';
-    // sport + kind
-    c.font = '700 32px Inter'; c.fillStyle = GOLD; c.fillText((U.sport(sl.sport).label + ' · ' + kindLabel(sl)).toUpperCase(), 96, 250);
-    // the big number
-    c.font = '500 30px Inter'; c.fillStyle = MUTED; c.fillText(won ? 'PAYOUT' : 'TO WIN', 96, 320);
-    const big = won ? U.money(sl.stake * dec, true) : U.money(sl.stake * (dec - 1), true);
-    c.fillStyle = gold(330, 470); c.fillText(fit(big, '700 {}px "Space Grotesk"', 150, W - 192), 96, 465);
-    c.font = '500 32px Inter'; c.fillStyle = INK;
-    c.fillText(won ? '+' + U.money(sl.stake * (dec - 1), true) + ' profit · ' + U.slipOdds(sl) + ' · ' + U.money(sl.stake) + ' stake' : U.slipOdds(sl) + ' · ' + U.money(sl.stake) + ' stake · ' + U.startText(sl), 96, 520);
-    // picks
-    const boxY = 570, locked = sl.result === 'pending' && sl.visibility === 'subs';
-    const legs = locked ? [] : sl.legs.slice(0, sl.legs.length > 4 ? 3 : 4); // 4 rows at most, so it never reaches the bettor's name
-    const rowH = 96, rows = locked ? 1 : legs.length + (sl.legs.length > legs.length ? 1 : 0), boxH = rows * rowH + 40;
-    rr(96, boxY, W - 192, boxH, 28); c.fillStyle = '#0D1015'; c.fill(); c.lineWidth = 2; c.strokeStyle = 'rgba(212,175,55,.45)'; c.stroke();
-    let y = boxY + 20;
+    const glow = c.createRadialGradient(W / 2, H / 2, 60, W / 2, H / 2, 760); glow.addColorStop(0, 'rgba(212,175,55,.16)'); glow.addColorStop(1, 'rgba(212,175,55,0)'); c.fillStyle = glow; c.fillRect(0, 0, W, H);
+    // logo, centered
+    c.font = '64px Rye'; const lw1 = c.measureText('CHALK ').width, lw = lw1 + c.measureText('N GOLD').width, lx = (W - lw) / 2;
+    c.fillStyle = '#F4F1E8'; c.fillText('CHALK', lx, 140); c.fillStyle = gold(90, 150); c.fillText('N GOLD', lx + lw1, 140);
+
+    // the ticket, centered between the logo and the footer
+    const cx = 60, cw = W - 120, top = 190, bottom = H - 190;
+    const cy = Math.round(top + Math.max(0, (bottom - top - cardH) / 2));
+    rr(cx, cy, cw, cardH, 34); c.fillStyle = PANEL; c.fill(); c.lineWidth = 3; c.strokeStyle = GOLD; c.stroke();
+    // card head: avatar, name, badges, meta, result badge
+    const av = 100, ax = cx + 40, ay = cy + 36;
+    c.save(); c.beginPath(); c.arc(ax + av / 2, ay + av / 2, av / 2, 0, Math.PI * 2); c.clip();
+    let drew = false;
+    if (b.photo) { try { const im = new Image(); im.src = b.photo; await im.decode(); c.drawImage(im, ax, ay, av, av); drew = true; } catch (e) { /* initials */ } }
+    if (!drew) { c.fillStyle = b.avBg || '#3A2F12'; c.fillRect(ax, ay, av, av); c.fillStyle = b.avFg || '#E8C963'; c.font = '700 38px Inter'; c.textAlign = 'center'; c.fillText(b.initials || b.handle.slice(0, 2).toUpperCase(), ax + av / 2, ay + av / 2 + 14); c.textAlign = 'left'; }
+    c.restore();
+    const won = sl.result === 'won', lost = sl.result === 'lost';
+    c.font = '700 30px Inter';
+    const badgeTxt = won ? 'WON' : lost ? 'LOST' : sl.result === 'push' ? 'PUSH' : U.startText(sl);
+    const bw = pill(badgeTxt, cx + cw - 36, ay + 6, 60, '700 28px Inter', won ? '#1E3A2B' : lost ? '#3A1E1E' : null, won || lost ? null : GOLD, won ? WON : lost ? LOST : GOLD, true);
+    const nx = ax + av + 26, nmax = cw - (nx - cx) - bw - 60;
+    const name = fit(b.handle, '700 {}px Inter', 42, Math.min(nmax, 360)); c.fillStyle = INK; c.fillText(name, nx, ay + 46);
+    let ex = nx + c.measureText(name).width + 12;
+    if (b.verified) { c.beginPath(); c.arc(ex + 16, ay + 32, 16, 0, Math.PI * 2); c.fillStyle = GOLD; c.fill(); c.strokeStyle = '#000'; c.lineWidth = 4; c.beginPath(); c.moveTo(ex + 8, ay + 32); c.lineTo(ex + 14, ay + 38); c.lineTo(ex + 25, ay + 26); c.stroke(); ex += 44; }
+    const foundingFits = b.founding && ex + 200 < cx + cw - bw - 50;
+    if (foundingFits) { c.save(); c.shadowColor = 'rgba(212,175,55,.45)'; c.shadowBlur = 14; ex += pill('★ FOUNDING', ex, ay + 10, 44, '700 22px Inter', gold(ay + 10, ay + 54), null, '#1A1405') + 12; c.restore(); }
+    c.font = '500 28px Inter'; c.fillStyle = MUTED;
+    const meta = (won || lost || sl.result === 'push' ? 'Final · ' : '') + (sl.visibility === 'free' ? 'Free slip' : sl.result === 'pending' ? 'Subscribers' : 'Unlocked for everyone');
+    c.fillText(meta, nx, ay + 88);
+    if (b.founding && !foundingFits) { const mx = nx + c.measureText(meta).width + 14; c.save(); c.shadowColor = 'rgba(212,175,55,.45)'; c.shadowBlur = 14; pill('★ FOUNDING', mx, ay + 62, 38, '700 19px Inter', gold(ay + 62, ay + 100), null, '#1A1405'); c.restore(); }
+
+    // inner slip (black)
+    const sx = cx + 36, sw = cw - 72, sy = cy + headH;
+    rr(sx, sy, sw, slipH, 24); c.fillStyle = '#000'; c.fill();
+    const ix = sx + 36, iw = sw - 72; let y = sy + slipPad;
+    c.font = '600 28px Inter'; c.fillStyle = MUTED; c.fillText((U.sport(sl.sport).label + ' · ' + kindLabel(sl)).toUpperCase(), ix, y + 30);
+    c.font = '700 46px "Space Grotesk"'; c.fillStyle = GOLD; c.textAlign = 'right'; c.fillText(U.slipOdds(sl), ix + iw, y + 34); c.textAlign = 'left';
+    y += slipTopH;
     if (locked) {
-      c.font = '700 40px Inter'; c.fillStyle = INK; c.fillText('🔒 Subscriber pick', 136, y + 52);
-      c.font = '500 28px Inter'; c.fillStyle = MUTED; c.fillText('Unlock it on ChalknGold before the game', 136, y + 86);
+      [0.62, 0.48, 0.7].forEach((f, i) => { const yy = y + i * 62; c.font = '30px Inter'; c.fillText('🔒', ix, yy + 38); rr(ix + 54, yy + 12, iw * f, 30, 15); c.fillStyle = '#20252D'; c.fill(); });
+      c.font = '600 28px Inter'; c.fillStyle = GOLD; c.fillText('Subscriber pick · unlock it on ChalknGold before the game', ix, y + 206);
     } else {
       legs.forEach((l) => {
         const mark = l.result === 'won' ? '✓' : l.result === 'lost' ? '✗' : l.result === 'push' ? 'PUSH' : U.fmtOdds(l.odds);
-        c.font = '700 40px Inter'; const mw = c.measureText(mark).width;
-        c.fillStyle = l.result === 'won' ? '#4ADE80' : l.result === 'lost' ? '#F87171' : GOLD; c.textAlign = 'right'; c.fillText(mark, W - 136, y + 54); c.textAlign = 'left';
-        c.fillStyle = INK; c.fillText(fit(l.pick, '700 {}px "Cabin Sketch"', 44, W - 300 - mw), 136, y + 52);
-        if (l.game) { c.font = '500 26px Inter'; c.fillStyle = MUTED; c.fillText(fit(l.game, '500 {}px Inter', 26, W - 340), 136, y + 86); }
-        y += rowH;
+        c.font = l.result ? '700 44px Inter' : '700 40px "Space Grotesk"'; const mw = c.measureText(mark).width;
+        c.fillStyle = l.result === 'lost' ? LOST : l.result === 'push' ? MUTED : GOLD; c.textAlign = 'right'; c.fillText(mark, ix + iw, y + 42); c.textAlign = 'left';
+        c.fillStyle = INK; c.fillText(fit(l.pick, '700 {}px "Cabin Sketch"', 42, iw - mw - 30), ix, y + 42);
+        if (l.game) { c.fillStyle = MUTED; c.fillText(fit(l.game, '500 {}px Inter', 28, iw - 40), ix, y + 82); }
+        y += legH;
       });
-      if (sl.legs.length > legs.length) { c.font = '600 30px Inter'; c.fillStyle = MUTED; c.fillText('+ ' + (sl.legs.length - legs.length) + ' more legs', 136, y + 56); }
+      if (more) { c.font = '600 28px Inter'; c.fillStyle = MUTED; c.fillText('+ ' + more + ' more leg' + (more > 1 ? 's' : ''), ix, y + 36); y += 64; }
+      y = sy + slipPad + slipTopH + legsH;
     }
-    // recent form, when there's room
-    const form = (last5(b.handle) || []).filter((x) => x === 'won' || x === 'lost' || x === 'push');
-    if (boxY + boxH < 840 && form.length) {
-      c.font = '700 26px Inter'; c.fillStyle = MUTED; c.fillText('LAST ' + form.length, 96, 905);
-      form.forEach((x, i) => { const cx = 250 + i * 76; c.beginPath(); c.arc(cx, 896, 28, 0, Math.PI * 2); c.fillStyle = x === 'won' ? '#1F7A45' : x === 'lost' ? '#7A1F1F' : '#3A3F47'; c.fill();
-        c.fillStyle = '#fff'; c.font = '700 26px Inter'; c.textAlign = 'center'; c.fillText(x === 'won' ? 'W' : x === 'lost' ? 'L' : 'P', cx, 905); c.textAlign = 'left'; });
-    }
-    // bettor
-    const by = 1032, av = 116;
-    c.save(); c.beginPath(); c.arc(96 + av / 2, by + av / 2, av / 2, 0, Math.PI * 2); c.closePath(); c.clip();
-    let drew = false;
-    if (b.photo) { try { const im = new Image(); im.src = b.photo; await im.decode(); c.drawImage(im, 96, by, av, av); drew = true; } catch (e) { /* initials */ } }
-    if (!drew) { c.fillStyle = b.avBg || '#3A2F12'; c.fillRect(96, by, av, av); c.fillStyle = b.avFg || '#E8C963'; c.font = '700 44px Inter'; c.textAlign = 'center'; c.fillText(b.initials || b.handle.slice(0, 2).toUpperCase(), 96 + av / 2, by + av / 2 + 16); c.textAlign = 'left'; }
-    c.restore(); c.lineWidth = 3; c.strokeStyle = GOLD; c.beginPath(); c.arc(96 + av / 2, by + av / 2, av / 2, 0, Math.PI * 2); c.stroke();
-    const nx = 96 + av + 32;
-    const name = fit(b.handle, '700 {}px Inter', 52, 520); c.fillStyle = INK; c.fillText(name, nx, by + 52);
-    let ex = nx + c.measureText(name).width + 18;
-    if (b.founding) { c.font = '700 22px Inter'; const fw = c.measureText('★ FOUNDING').width + 28; rr(ex, by + 16, fw, 44, 22); c.fillStyle = gold(by + 16, by + 60); c.fill(); c.fillStyle = '#1A1405'; c.fillText('★ FOUNDING', ex + 14, by + 46); }
-    c.font = '500 32px Inter'; c.fillStyle = MUTED;
-    c.fillText(r.w + r.l ? r.w + '–' + r.l + (r.p ? '–' + r.p : '') + ' record · ' + r.rate + '% win rate' : 'New on ChalknGold', nx, by + 100);
+    // gold rule + stake / payout
+    y = sy + slipPad + slipTopH + legsH + 10;
+    c.fillStyle = GOLD; c.fillRect(ix, y, iw, 3);
+    c.font = '500 36px Inter'; c.fillStyle = MUTED; c.fillText('Stake ' + U.money(sl.stake), ix, y + 70);
+    const pay = won ? 'Paid ' + U.money(sl.stake * dec) : lost ? 'Lost ' + U.money(sl.stake) : sl.result === 'push' ? 'Refunded ' + U.money(sl.stake) : 'To win ' + U.money(sl.stake * (dec - 1));
+    c.font = '700 42px Inter'; c.fillStyle = won ? WON : lost ? LOST : INK; c.textAlign = 'right'; c.fillText(pay, ix + iw, y + 72); c.textAlign = 'left';
+
+    // record under the ticket
+    const form = (last5(b.handle) || []).filter((x) => x === 'won' || x === 'lost' || x === 'push').map((x) => x === 'won' ? 'W' : x === 'lost' ? 'L' : 'P').join(' ');
+    c.font = '600 30px Inter'; c.fillStyle = MUTED; c.textAlign = 'center';
+    c.fillText(r.w + r.l ? r.w + '–' + r.l + (r.p ? '–' + r.p : '') + ' record · ' + r.rate + '% win rate' + (form ? ' · Last ' + form.split(' ').length + ': ' + form : '') : 'New on ChalknGold', W / 2, Math.min(H - 150, cy + cardH + 64));
     // footer
-    c.fillStyle = 'rgba(212,175,55,.5)'; c.fillRect(96, 1172, W - 192, 2);
-    c.font = '700 36px Inter'; c.fillStyle = GOLD; c.fillText(fit('Tail me → ' + profileLink(b), '700 {}px Inter', 36, W - 192), 96, 1228);
-    c.font = '500 24px Inter'; c.fillStyle = MUTED; c.fillText('21+ · For entertainment only · Gambling problem? Call 1-800-GAMBLER', 96, 1272);
+    c.font = '700 38px Inter'; c.fillStyle = GOLD; c.fillText(fit('Tail me → ' + profileLink(b), '700 {}px Inter', 38, W - 160), W / 2, H - 82);
+    c.font = '500 24px Inter'; c.fillStyle = MUTED; c.fillText('21+ · For entertainment only · Gambling problem? Call 1-800-GAMBLER', W / 2, H - 40);
+    c.textAlign = 'left';
     return new Promise((res) => cv.toBlob(res, 'image/png'));
   }
   function shareCaption(sl) {
