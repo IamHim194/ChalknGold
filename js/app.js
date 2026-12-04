@@ -437,6 +437,21 @@
 
   // ---------- auth ----------
   // A full-screen logo intro the first time per visit (phone and desktop), then it fades into the normal page.
+  // Desktop: the black screen pulls back to the left while the logo glides into its place on the left panel,
+  // uncovering the login form on the right. Phones just fade (CSS).
+  function slideSplash() {
+    const el = document.querySelector('.auth-splash');
+    if (!el || el.classList.contains('gone') || !matchMedia('(min-width: 761px)').matches) return;
+    const from = el.querySelector('.logo'), to = document.querySelector('.auth-hero .logo'), inner = el.querySelector('.auth-splash-in');
+    if (!from || !to) { el.classList.add('gone'); return; }
+    const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+    const k = b.width / a.width;
+    inner.style.setProperty('--dx', (b.left + b.width / 2 - (a.left + a.width / 2)) + 'px');
+    inner.style.setProperty('--dy', (b.top + b.height / 2 - (a.top + a.height / 2)) + 'px');
+    inner.style.setProperty('--k', k);
+    el.classList.add('slide');
+    setTimeout(() => el.classList.add('gone'), 1900);
+  }
   function splashOnce() {
     let seen = ui.splashSeen;
     try { seen = seen || sessionStorage.getItem('cng.splash') === '1'; } catch (e) { /* storage blocked */ }
@@ -444,6 +459,7 @@
     if (seen || still) return '';
     ui.splashSeen = true;
     try { sessionStorage.setItem('cng.splash', '1'); } catch (e) { /* storage blocked */ }
+    setTimeout(slideSplash, 2300);
     return '<div class="auth-splash" data-act="splash-skip" aria-hidden="true"><div class="auth-splash-in">' + U.logo() + '<div class="est">EST. 2026</div></div></div>';
   }
   function authLayout(formHtml) {
