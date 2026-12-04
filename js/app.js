@@ -1022,6 +1022,41 @@
     return (sl.result === 'won' ? 'Cashed ' + U.money(sl.stake * dec, true) + ' on ' + what + ' ✅' : (locked ? 'Just posted ' + what + ' for subscribers 🔒' : 'Tonight: ' + what + ' (' + U.slipOdds(sl) + ')')) +
       '\nFull record + picks: https://' + profileLink(b) + '\n21+ · Bet responsibly';
   }
+  // "Share to" buttons. Instagram, Snapchat and TikTok take pictures only through the phone's share menu, so those
+  // copy the caption and open the menu with the picture (on a computer: save the picture). The others open a post.
+  const SHARE_APPS = [
+    ['instagram', 'Instagram', '#C13584', '<rect x="4" y="4" width="16" height="16" rx="5"/><circle cx="12" cy="12" r="3.6"/><circle cx="16.8" cy="7.2" r=".6" fill="currentColor"/>'],
+    ['snapchat', 'Snapchat', '#FFFC00', '<path d="M12 3.5c-3 0-5 2.2-5 5.1v2.3l-1.7.6c-.4.2-.4.7 0 .9l1.5.6c-.5 1.4-1.6 2.6-3.1 3.1.3.8 1.4 1 2.4 1.2.2.6.3 1.1.9 1.1.7 0 1.4-.3 2.4-.1 1 .2 1.7 1.3 2.6 1.3s1.6-1.1 2.6-1.3c1-.2 1.7.1 2.4.1.6 0 .7-.5.9-1.1 1-.2 2.1-.4 2.4-1.2-1.5-.5-2.6-1.7-3.1-3.1l1.5-.6c.4-.2.4-.7 0-.9l-1.7-.6V8.6c0-2.9-2-5.1-5-5.1z"/>'],
+    ['tiktok', 'TikTok', '#111', '<path d="M14 4v10.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 4c.4 2.4 2 4 4.5 4.2"/>'],
+    ['facebook', 'Facebook', '#1877F2', '<path d="M14.5 8H16V5.2c-.3 0-1.2-.2-2.3-.2-2.3 0-3.8 1.4-3.8 4V11H7.4v3.1h2.5V21h3.1v-6.9h2.4l.4-3.1h-2.8V9.3c0-.9.3-1.3 1.5-1.3z" fill="currentColor" stroke="none"/>'],
+    ['x', 'X', '#000', '<path d="M5 4.5 19 19.5M19 4.5 5 19.5"/>'],
+    ['whatsapp', 'WhatsApp', '#25D366', '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M9.2 8.6c.2 2.6 3.6 6 6.2 6.2l1-1.2-1.8-.9-.8.8c-1.1-.4-2.1-1.4-2.5-2.5l.8-.8-.9-1.8z" fill="currentColor" stroke="none"/>'],
+    ['sms', 'Messages', '#34C759', '<path d="M4 6.5C4 5.1 5.1 4 6.5 4h11C18.9 4 20 5.1 20 6.5v8c0 1.4-1.1 2.5-2.5 2.5H10l-4.5 3v-3C4.6 17 4 16 4 14.5z"/>']
+  ];
+  const shareAppsHtml = () => '<div class="share-to"><span class="lab">Share to</span><div class="share-apps">' + SHARE_APPS.map(([k, name, bg, svg]) =>
+    '<button type="button" class="share-app" data-act="share-app" data-app="' + k + '"><span class="share-app-ic" style="background:' + bg + ';color:' + (k === 'snapchat' ? '#000' : '#fff') + '"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + svg + '</svg></span><span class="share-app-t">' + name + '</span></button>').join('') + '</div></div>';
+  async function shareToApp(app) {
+    const sl = S.slip(parse().parts[1]); const im = ui.shareImg; if (!sl) return;
+    const b = S.bettor(sl.bettor), link = 'https://' + profileLink(b), cap = shareCaption(sl), name = (SHARE_APPS.find((x) => x[0] === app) || [])[1];
+    const copyCap = async () => { try { await navigator.clipboard.writeText(cap); return true; } catch (e) { return false; } };
+    const open = (url) => { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; document.body.appendChild(a); a.click(); a.remove(); };
+    if (app === 'x') return open('https://x.com/intent/post?text=' + encodeURIComponent(cap));
+    if (app === 'whatsapp') return open('https://wa.me/?text=' + encodeURIComponent(cap));
+    if (app === 'sms') { location.href = 'sms:?&body=' + encodeURIComponent(cap); return; }
+    if (app === 'facebook') { const ok = await copyCap(); open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(link)); if (ok) U.toast('Caption copied. Paste it into your post.'); return; }
+    // Picture apps: Instagram, Snapchat, TikTok
+    if (!im || !im.blob) { U.toast('Your picture is still being made. Try again in a second.'); return; }
+    const ok = await copyCap();
+    const f = new File([im.blob], 'chalkngold-slip.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+      U.toast((ok ? 'Caption copied. ' : '') + 'Pick ' + name + ' in the menu' + (ok ? ', then paste the caption.' : '.'));
+      try { await navigator.share({ files: [f] }); } catch (e) { /* closed the menu */ }
+      return;
+    }
+    const a = document.createElement('a'); a.href = im.url; a.download = 'chalkngold-slip.png'; document.body.appendChild(a); a.click(); a.remove();
+    U.toast('Picture saved' + (ok ? ' and caption copied' : '') + '. Post it from ' + name + ' on your phone.');
+  }
+
   function viewShare(id) {
     const sl = S.slip(id);
     if (!canShareSlip(sl)) return shell('', '<div class="page slim"><div class="panel empty"><h1 class="title">Nothing to share</h1><p style="margin:0">You can share winning slips, and your own picks before the game.</p><a class="btn btn-gold" href="#/">Back home</a></div></div>');
@@ -1035,12 +1070,12 @@
     const im = ui.shareImg, mine = isOwner(b.handle), cap = shareCaption(sl);
     const canFiles = !!(im.blob && navigator.canShare && navigator.canShare({ files: [new File([im.blob], 'chalkngold.png', { type: 'image/png' })] }));
     return shell('', '<div class="page slim r share-page"><h1 class="title" style="text-align:center;margin-bottom:6px">' + (sl.result === 'won' ? (mine ? 'Share your win' : 'Share this win') : 'Share your pick') + '</h1>' +
-      '<p class="muted" style="text-align:center;margin:0 0 18px;font-size:14px">Post it on X, Instagram or your story. Your link is on the picture, so new fans land on your profile.</p>' +
+      '<p class="muted" style="text-align:center;margin:0 0 18px;font-size:14px">Post it on Instagram, Snapchat, Facebook or X. Your link is on the picture, so new fans land on your profile.</p>' +
       '<div class="share-img-wrap">' + (im.url ? '<img class="share-img" src="' + im.url + '" alt="Share picture of this slip">' : '<div class="share-img-loading">' + (im.err ? 'Couldn’t make the picture. Try again.' : 'Making your picture…') + '</div>') + '</div>' +
       '<div class="share-actions">' + (canFiles ? '<button class="btn btn-gold" data-act="share-img">Share picture</button>' : '') +
       '<button class="btn ' + (canFiles ? 'btn-line' : 'btn-gold') + '" data-act="save-img"' + (im.url ? '' : ' disabled') + '>Save picture</button>' +
-      '<button class="btn btn-line" data-act="copy" data-v="https://' + esc(profileLink(b)) + '">Copy link</button></div>' +
-      '<div class="field" style="margin-top:18px"><span class="lab">Caption</span><textarea class="input share-cap" readonly rows="3">' + esc(cap) + '</textarea><button class="btn btn-quiet btn-sm" data-act="copy" data-v="' + esc(cap) + '">Copy caption</button></div>' +
+      '<button class="btn btn-line" data-act="copy" data-v="https://' + esc(profileLink(b)) + '">Copy link</button></div>' + shareAppsHtml() +
+      '<div class="field" style="margin-top:18px"><span class="lab">Caption</span><textarea class="input share-cap" readonly rows="4">' + esc(cap) + '</textarea><button class="btn btn-quiet btn-sm" data-act="copy" data-v="' + esc(cap) + '">Copy caption</button></div>' +
       (sl.result === 'pending' && sl.visibility === 'subs' ? '<p class="muted" style="font-size:13px">Your picks stay hidden in the picture until the game starts, so subscribers keep what they pay for.</p>' : '') +
       '<p class="muted" style="font-size:12px">Keep it honest: no “guaranteed wins.” If someone pays you to post, add #ad.</p>' +
       '<div style="text-align:center"><a class="btn btn-quiet btn-sm" href="#/u/' + esc(b.handle) + '">Back to profile</a></div></div>');
@@ -1497,6 +1532,7 @@
     forgot: () => { if (S.live) go('#/forgot'); else U.toast('Reset links are emailed in the live site and expire after a short time'); },
     'demo-login': (el) => { document.getElementById('li-u').value = el.dataset.v; document.getElementById('li-p').value = 'chalk2026'; document.querySelector('[data-form="login"]').requestSubmit(); },
     copy: (el) => U.copy(el.dataset.v),
+    'share-app': (el) => shareToApp(el.dataset.app),
     'share-img': () => { const im = ui.shareImg; if (!im || !im.blob) return; const f = new File([im.blob], 'chalkngold-slip.png', { type: 'image/png' }); navigator.share({ files: [f] }).catch(() => {}); },
     'save-img': () => { const im = ui.shareImg; if (!im || !im.url) return; const a = document.createElement('a'); a.href = im.url; a.download = 'chalkngold-slip.png'; document.body.appendChild(a); a.click(); a.remove(); U.toast('Picture saved.'); },
     'leg-add': () => { const prev = ui.post.legs[ui.post.legs.length - 1]; ui.post.legs.push({ pick: '', odds: '', gameId: prev && prev.gameId === 'none' ? 'none' : '' }); rerender(); const ins = document.querySelectorAll('[data-k="pick"]'); ins[ins.length - 1].focus(); },
