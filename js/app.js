@@ -48,7 +48,10 @@
   const last5 = (handle) => { const b = S.bettor(handle); return b && b.serverRecord ? b.last5 : last5Local(handle); };
   const last5Local = (handle) => S.allSlips().filter((x) => x.bettor === handle && x.result !== 'pending').slice(0, 5).map((x) => x.result);
   const resultBadge = (r) => r === 'pending' ? '' : '<span class="badge ' + r + '">' + r.toUpperCase() + '</span>';
-  const nameLink = (b) => '<a href="#/u/' + esc(b.handle) + '" style="color:var(--ink)">' + esc(b.handle) + '</a>' + (b.verified ? I.verified(16) : '');
+  // Founding Bettor: one of the first 25 bettors (numbered, permanent).
+  const foundingTitle = (b) => 'Founding Bettor #' + b.founding + ': one of the first ' + (S.foundingLimit ? S.foundingLimit() : 25) + ' bettors on ChalknGold';
+  const foundingBadge = (b) => b && b.founding ? '<span class="founding" title="' + esc(foundingTitle(b)) + '"><span aria-hidden="true">★</span> Founding</span>' : '';
+  const nameLink = (b) => '<a href="#/u/' + esc(b.handle) + '" style="color:var(--ink)">' + esc(b.handle) + '</a>' + (b.verified ? I.verified(16) : '') + foundingBadge(b);
   const sportTag = (id) => '<span class="sport-tag chalk">' + U.sportIcon(id, 12) + esc(U.sport(id).label) + '</span>';
   const kindLabel = (s) => s.legs.length > 1 ? s.legs.length + '-leg parlay' : 'Straight bet';
 
@@ -207,14 +210,16 @@
   function topBettorsPanel() {
     const list = S.bettors().slice().sort((a, b) => b.month.units - a.month.units).slice(0, 4);
     return '<aside class="panel" style="display:flex;flex-direction:column;gap:12px"><h2 class="chalk" style="margin:0 0 4px;font-size:18px">Top bettors this month</h2>' +
-      list.map((b) => { const r = recordOf(b); return '<div class="list-row">' + U.avatar(b, 40) + '<div class="grow"><div style="font-weight:600;font-size:14px">' + esc(b.handle) + (b.verified ? I.verified(14) : '') + '</div><div class="muted" style="font-size:12px">' + r.rate + '% · ' + r.w + '–' + r.l + '</div></div><a href="#/u/' + esc(b.handle) + '" style="font-size:13px;font-weight:700;padding:12px 4px">View</a></div>'; }).join('') +
+      list.map((b) => { const r = recordOf(b); return '<div class="list-row">' + U.avatar(b, 40) + '<div class="grow"><div style="font-weight:600;font-size:14px">' + esc(b.handle) + (b.verified ? I.verified(14) : '') + foundingBadge(b) + '</div><div class="muted" style="font-size:12px">' + r.rate + '% · ' + r.w + '–' + r.l + '</div></div><a href="#/u/' + esc(b.handle) + '" style="font-size:13px;font-weight:700;padding:12px 4px">View</a></div>'; }).join('') +
       (list.some((b) => b.month.w + b.month.l > 0) ? '' : '<p class="muted" style="margin:0;font-size:13px">No graded slips this month yet.</p>') +
       '<a class="btn btn-line btn-sm" href="#/leaderboard">Full leaderboard</a></aside>';
   }
+  const foundingLeft = () => (S.foundingLeft ? S.foundingLeft() : 0);
+  const foundingLine = () => { const n = foundingLeft(), lim = S.foundingLimit ? S.foundingLimit() : 25; return n > 0 ? '<div class="founding-left"><span aria-hidden="true">★</span> <b>' + n + ' of ' + lim + '</b> Founding Bettor spots left</div>' : ''; };
   function bettorPitch() {
     const u = me();
     if (u && u.role !== 'fan') return '';
-    return '<aside class="panel" style="display:flex;flex-direction:column;gap:10px"><h2 class="display" style="margin:0;font-size:18px">Post your slips, get paid</h2><p class="muted" style="margin:0;font-size:14px;line-height:1.5">Set your own monthly price. You keep 80% of every subscription and your record is public.</p><a class="btn btn-gold btn-sm" href="' + (u ? '#/become-bettor' : '#/signup?role=bettor') + '">Apply as a bettor</a></aside>';
+    return '<aside class="panel" style="display:flex;flex-direction:column;gap:10px"><h2 class="display" style="margin:0;font-size:18px">Post your slips, get paid</h2><p class="muted" style="margin:0;font-size:14px;line-height:1.5">Set your own monthly price. You keep 80% of every subscription and your record is public.</p>' + foundingLine() + '<a class="btn btn-gold btn-sm" href="' + (u ? '#/become-bettor' : '#/signup?role=bettor') + '">Apply as a bettor</a></aside>';
   }
 
   // Home page: upcoming games strip, straight from our schedule (refreshes itself every 5 minutes).
@@ -355,7 +360,7 @@
     return shell('leaders', '<div class="page narrow r"><div class="page-head"><div><h1 class="title">Leaderboard</h1><div class="subtitle">Ranked by win rate, then profit in units. Records are marked by bettors; automatic grading comes later.</div></div></div>' +
       '<div style="display:flex;flex-direction:column;gap:14px;margin-bottom:20px">' + sportChips(ui.lbSport, 'lb-sport') + '<div class="pills">' + perBtns + '</div></div>' +
       '<div style="display:flex;justify-content:space-between;color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.8px;margin:0 4px 10px"><span>TOP ' + esc(label) + '</span><span>WIN % · PROFIT</span></div>' +
-      '<div style="display:flex;flex-direction:column;gap:10px">' + (rows.length ? rows.map((x, i) => '<a class="lb-row' + (i === 0 ? ' top1' : '') + '" href="#/u/' + esc(x.b.handle) + '"><span class="lb-rank">' + (i + 1) + '</span>' + U.avatar(x.b, 44) + '<div style="flex:1;min-width:0"><div style="font-weight:700">' + esc(x.b.handle) + (x.b.verified ? I.verified(14) : '') + '</div><div class="muted" style="font-size:13px">' + x.w + '–' + x.l + (per === 'month' ? ' this month' : per === 'd90' ? ' in 90 days' : ' all time') + '</div></div><div style="text-align:right"><div class="display gold" style="font-weight:700;font-size:20px">' + x.rate + '%</div><div style="font-size:13px;color:' + (x.units >= 0 ? 'var(--won)' : 'var(--lost)') + '">' + (x.units >= 0 ? '+' : '') + x.units.toFixed(1) + 'u</div></div></a>').join('') : (launching() && ui.lbSport === 'all' ? launchPanel(true) : '<div class="panel empty">No graded slips for this sport yet.</div>')) + '</div></div>');
+      '<div style="display:flex;flex-direction:column;gap:10px">' + (rows.length ? rows.map((x, i) => '<a class="lb-row' + (i === 0 ? ' top1' : '') + '" href="#/u/' + esc(x.b.handle) + '"><span class="lb-rank">' + (i + 1) + '</span>' + U.avatar(x.b, 44) + '<div style="flex:1;min-width:0"><div style="font-weight:700">' + esc(x.b.handle) + (x.b.verified ? I.verified(14) : '') + foundingBadge(x.b) + '</div><div class="muted" style="font-size:13px">' + x.w + '–' + x.l + (per === 'month' ? ' this month' : per === 'd90' ? ' in 90 days' : ' all time') + '</div></div><div style="text-align:right"><div class="display gold" style="font-weight:700;font-size:20px">' + x.rate + '%</div><div style="font-size:13px;color:' + (x.units >= 0 ? 'var(--won)' : 'var(--lost)') + '">' + (x.units >= 0 ? '+' : '') + x.units.toFixed(1) + 'u</div></div></a>').join('') : (launching() && ui.lbSport === 'all' ? launchPanel(true) : '<div class="panel empty">No graded slips for this sport yet.</div>')) + '</div></div>');
   }
 
   function viewProfile(handle, tab) {
@@ -381,6 +386,7 @@
     const aside = '<aside class="panel profile-card">' +
       '<div style="position:relative">' + U.avatar(b, 96) + (owner ? '<a href="#/settings/profile" aria-label="Edit profile" style="position:absolute;right:-4px;bottom:-4px;width:36px;height:36px;border-radius:18px;border:3px solid var(--panel);background:var(--gold);color:#000;display:flex;align-items:center;justify-content:center">' + I.plus(16) + '</a>' : '') + '</div>' +
       '<h1>' + esc(b.handle) + (b.verified ? I.verified(22) : '') + '</h1>' +
+      (b.founding ? '<div class="founding big" title="' + esc(foundingTitle(b)) + '"><span aria-hidden="true">★</span> Founding Bettor #' + b.founding + '</div>' : '') +
       '<div class="pills" style="justify-content:center">' + (b.sports.length ? b.sports.map((s) => '<span style="display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;border:1px solid var(--gold);font-size:13px;font-weight:600">' + U.sportIcon(s, 14) + esc(U.sport(s).label) + '</span>').join('') : '<span class="muted" style="font-size:13px">No sports picked yet</span>') + '</div>' +
       '<p class="bio">' + esc(b.bio || (owner ? 'Add a short bio so fans know what you bet on.' : '')) + '</p>' +
       '<div class="stats" style="margin-top:12px"><div><div class="stat-n">' + r.w + '–' + r.l + '</div><div class="stat-l">Record</div></div><div><div class="stat-n">' + r.rate + '%</div><div class="stat-l">Win rate</div></div><div><div class="stat-n">' + U.short(b.subs) + '</div><div class="stat-l">Subscribers</div></div></div>' +
@@ -424,6 +430,7 @@
     const point = (t, d) => '<li style="display:flex;gap:12px;align-items:flex-start"><span class="gold" aria-hidden="true" style="font-weight:700">✓</span><div><div style="font-weight:600">' + t + '</div><div class="muted" style="font-size:14px;line-height:1.5">' + d + '</div></div></li>';
     return shell('', '<div class="page slim r"><div class="panel" style="display:flex;flex-direction:column;gap:18px">' +
       '<div><h1 class="title" style="margin:0 0 6px">Become a bettor</h1><p class="muted" style="margin:0">Post your slips, build a public record and get paid by subscribers.</p></div>' +
+      (foundingLeft() > 0 ? '<div class="founding-offer"><div class="founding big"><span aria-hidden="true">★</span> Founding Bettor</div><div><b>Only ' + foundingLeft() + ' of ' + (S.foundingLimit ? S.foundingLimit() : 25) + ' spots left.</b> The first bettors get a permanent, numbered gold badge on their profile and every slip.</div></div>' : '') +
       '<ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px">' +
       point('Set your own monthly price', 'You keep 80% of every subscription.') +
       point('Your record is public', 'Every graded slip counts toward your win rate. Free picks are open to everyone.') +
@@ -867,8 +874,9 @@
       '<p class="muted" style="font-size:13px">' + (S.live ? 'Strikes: 3 strikes and the account is banned and logged out.' : 'Strike rule in this demo: 3 strikes and the account is banned. The plan still has to settle the real rule.') + '</p>' +
       (S.live ? '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Email</h2><div class="panel" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="muted" style="flex:1;min-width:200px">Send a test email to your own address to check that confirmation and reset emails go out.</span><button class="btn btn-sm btn-gold" data-act="admin-test-email">Send test email</button></div>' : '') +
       (S.live ? adminGames() : '') +
-      '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Accounts</h2><div class="panel scroll-x"><table class="tbl"><thead><tr><th>User</th><th>State</th><th>Type</th><th>ID</th><th>Last pay location</th><th>Strikes</th><th>Status</th></tr></thead><tbody>' +
-      st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.role) + '</td><td>' + (x.role === 'admin' ? '—' : esc(x.verify) + (x.idState ? ' (' + esc(x.idState) + ')' : '')) + '</td><td>' + (x.lastLoc ? esc(x.lastLoc.code) + ' · ' + U.rel(x.lastLoc.at) + (x.lastLoc.how === 'demo' ? ' (demo pick)' : '') : '—') + '</td><td>' + (x.strikes || 0) + '</td><td>' + (x.banned ? '<span class="badge lost">BANNED</span>' : '<span class="badge outline">Active</span>') + '</td></tr>').join('') + '</tbody></table></div></div>');
+      '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Accounts</h2><div class="panel scroll-x"><table class="tbl"><thead><tr><th>User</th><th>State</th><th>Type</th><th>ID</th><th>Last pay location</th><th>Strikes</th><th>Status</th>' + (S.live ? '<th>Founding</th>' : '') + '</tr></thead><tbody>' +
+      st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.role) + '</td><td>' + (x.role === 'admin' ? '—' : esc(x.verify) + (x.idState ? ' (' + esc(x.idState) + ')' : '')) + '</td><td>' + (x.lastLoc ? esc(x.lastLoc.code) + ' · ' + U.rel(x.lastLoc.at) + (x.lastLoc.how === 'demo' ? ' (demo pick)' : '') : '—') + '</td><td>' + (x.strikes || 0) + '</td><td>' + (x.banned ? '<span class="badge lost">BANNED</span>' : '<span class="badge outline">Active</span>') + '</td>' +
+        (S.live ? '<td>' + (x.role !== 'bettor' ? '—' : x.founding ? '<span class="founding">★ #' + x.founding + '</span> <button class="btn btn-sm btn-quiet" data-act="admin-founding" data-user="' + esc(x.username) + '" data-v="0">Remove</button>' : '<button class="btn btn-sm btn-quiet" data-act="admin-founding" data-user="' + esc(x.username) + '" data-v="1">Give badge</button>') + '</td>' : '') + '</tr>').join('') + '</tbody></table></div></div>');
   }
 
   // ---------- chat emoji picker ----------
@@ -1319,6 +1327,13 @@
     },
     'ag-status': async (el) => {
       try { await window.CNG_API.call('/api/admin/games', { id: el.dataset.id, status: el.dataset.v }); U.toast(el.dataset.v === 'postponed' ? 'Marked postponed. New slips can’t pick it.' : 'Game is back on'); ui.ag = null; ui.games = {}; rerender(); } catch (e) { U.toast(e.message); }
+    },
+    'admin-founding': async (el) => {
+      const on = el.dataset.v === '1';
+      if (!on && !confirm('Remove the Founding Bettor badge from @' + el.dataset.user + '? Their spot opens up for the next bettor.')) return;
+      el.disabled = true;
+      try { const r = await window.CNG_API.call('/api/admin/founding', { username: el.dataset.user, on }); U.toast(on ? 'Founding Bettor #' + r.founding + ' given' : 'Badge removed. ' + r.foundingLeft + ' spots left'); await S.refresh(); }
+      catch (e) { U.toast(e.message); el.disabled = false; }
     },
     'admin-test-email': async (el) => {
       el.disabled = true;

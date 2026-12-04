@@ -1,4 +1,5 @@
 // Accounts: sign up, log in, log out, email confirmation, password reset, and the few settings a user may change.
+import { claimFounding } from '../founding.js';
 import { Router } from 'express';
 import { config } from '../config.js';
 import { db, save, put, del, findUser } from '../db.js';
@@ -59,7 +60,7 @@ accounts.post('/auth/signup', async (req, res) => {
   if (findUser(email)) return res.status(409).json({ error: 'That email already has an account. Try logging in.' });
   const u = { username, email, passHash, role, birthday, state, verify: 'none', emailVerified: false, strikes: 0, banned: false, created: Date.now(), termsVersion: TERMS_VERSION, termsAt: Date.now() };
   db().users[username] = u;
-  if (role === 'bettor') db().profiles[username] = { bio: '', sports: [], price: 10 };
+  if (role === 'bettor') { db().profiles[username] = { bio: '', sports: [], price: 10 }; u.bettorAt = Date.now(); claimFounding(u); }
   save();
   startSession(res, u, req);
   sendConfirmEmail(u);
@@ -160,6 +161,7 @@ accounts.post('/me/become-bettor', requireUser, (req, res) => {
   if (u.verify === 'verified') u.verify = 'pending'; // ID already checked as a fan: an admin still approves them as a bettor
   u.bettorAt = Date.now(); u.termsVersion = TERMS_VERSION; u.termsAt = Date.now();
   if (!db().profiles[u.username]) db().profiles[u.username] = { bio: '', sports: [], price: 10 };
+  claimFounding(u);
   save();
   res.json({ me: publicMe(u) });
 });

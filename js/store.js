@@ -113,7 +113,7 @@
     // ---------- bettors ----------
     bettors() {
       const s = load();
-      const seeded = SEED.BETTORS.map((b) => Object.assign({}, b, s.profiles[b.handle] || {}));
+      const seeded = SEED.BETTORS.map((b, i) => Object.assign({ founding: i + 1 }, b, s.profiles[b.handle] || {}));
       const mine = s.users.filter((u) => u.role === 'bettor' && !SEED.BETTORS.some((b) => b.handle === u.username) && !u.banned).map((u) => {
         const p = s.profiles[u.username] || {};
         return Object.assign({ handle: u.username, initials: u.username.slice(0, 2).toUpperCase(), avBg: '#3A2F12', avFg: '#E8C963', sports: [], price: 10, subs: 0, bio: '',
@@ -128,6 +128,9 @@
       }).filter((b) => !b.banned);
     },
     bettor(handle) { const h = (handle || '').toLowerCase(); return S.bettors().find((b) => b.handle.toLowerCase() === h) || null; },
+    // Demo: the sample bettors hold the first Founding Bettor spots.
+    foundingLimit: () => 25,
+    foundingLeft() { return Math.max(0, 25 - S.bettors().filter((b) => b.founding).length); },
     updateProfile(handle, patch) { const s = load(); s.profiles[handle] = Object.assign({}, s.profiles[handle] || {}, patch); save(); },
 
     // ---------- slips ----------

@@ -12,6 +12,7 @@ import { stripe } from '../stripe.js';
 import { sendMail, mailMode } from '../mailer.js';
 import { bettorRecords, emptyRecord } from '../records.js';
 import { bookForUrl } from '../books.js';
+import { foundingLeft, FOUNDING_LIMIT, setFounding } from '../founding.js';
 import { slipDecimal } from '../records.js';
 import { upcomingGames, saveGame, importCsv, syncGames, syncState, gameLabel } from '../games.js';
 // Combined American odds for the slip, worked out from the legs (never trusted from the browser).
@@ -59,7 +60,7 @@ function liveBettors() {
     const p = db().profiles[u.username] || {}, pay = db().bettors[u.username] || {};
     return { handle: u.username, initials: u.username.slice(0, 2).toUpperCase(), avBg: '#3A2F12', avFg: '#E8C963',
       bio: p.bio || '', sports: p.sports || [], photo: p.photo || '', price: pay.price || p.price || 10, subs: subsCount[u.username] || 0,
-      verified: u.verify === 'verified', ...(records[u.username] || emptyRecord()), serverRecord: true,
+      verified: u.verify === 'verified', founding: u.founding > 0 ? u.founding : 0, ...(records[u.username] || emptyRecord()), serverRecord: true,
       joined: new Date(u.created).toISOString().slice(0, 10), isNew: u.created > Date.now() - 30 * D, canCharge: !!pay.transfersActive };
   });
 }
@@ -101,11 +102,11 @@ content.get('/bootstrap', (req, res) => {
     const base = `pin:${h}:${p.at}`;
     pins[h] = { text: member(u, h) ? p.text : '', at: p.at, reacts: { fire: counts[base + ':fire'] || 0, money: counts[base + ':money'] || 0, tail: counts[base + ':tail'] || 0 } };
   }
-  const out = { me: publicMe(u), bettors, slips, subs: mySubs(u), notices: db().notices, pins, pinEmojis: db().pinEmojis,
+  const out = { foundingLeft: foundingLeft(), foundingLimit: FOUNDING_LIMIT, me: publicMe(u), bettors, slips, subs: mySubs(u), notices: db().notices, pins, pinEmojis: db().pinEmojis,
     myReacts: u ? Object.fromEntries(Object.values(db().reacts).filter((r) => r.username === u.username).map((r) => [r.key, true])) : {} };
   if (isAdmin(u)) {
     out.reports = Object.values(db().reports).sort((a, b) => b.at - a.at).slice(0, 300);
-    out.users = Object.values(db().users).map((x) => ({ ...publicMe(x), banned: !!x.banned, idState: x.idState }));
+    out.users = Object.values(db().users).map((x) => ({ ...publicMe(x), banned: !!x.banned, idState: x.idState, founding: x.founding > 0 ? x.founding : 0 }));
   }
   res.json(out);
 });
@@ -317,6 +318,12 @@ content.post('/admin/reports/:id', requireAdmin, (req, res) => {
   r.handledBy = req.user.username; r.handledAt = Date.now();
   put('reports', r.id, r);
   res.json({ ok: true, result });
+});
+content.post('/admin/founding', requireAdmin, (req, res) => {
+  const u = db().users[String(req.body?.username || '')];
+  if (!u || u.role !== 'bettor') return bad(res, 'Only bettor accounts can have the Founding Bettor badge.');
+  setFounding(u, !!req.body.on);
+  res.json({ founding: u.founding, foundingLeft: foundingLeft() });
 });
 content.post('/admin/verify', requireAdmin, (req, res) => {
   const u = db().users[req.body?.username];
