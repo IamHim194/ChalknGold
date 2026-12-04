@@ -135,5 +135,5 @@
     });
   }
 
-  window.CNG_UI = { esc, I, logo, sport, sportIcon, SPORTS, toDec, toAm, slipDec, slipOdds, money, fmtOdds, short, rel, clock, day, dayYear, startText, avatar, userAvatar, modal, closeModal, toast, copy, shrinkImage };
+  window.CNG_UI = { esc, I, logo, sport, sportIcon, SPORTS, toDec, toAm, slipDec, slipOdds, money, fmtOdds, short, rel, clock, day, dayYear, startText, startVerb, avatar, userAvatar, modal, closeModal, toast, copy, shrinkImage };
 })();

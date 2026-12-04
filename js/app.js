@@ -554,10 +554,13 @@
   function gameSelect(p, l, i, list) {
     const days = {};
     list.forEach((g) => { const d = new Date(g.startsAt).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }); (days[d] || (days[d] = [])).push(g); });
-    return '<label class="sr" for="lg' + i + '">Game for pick ' + (i + 1) + '</label><select class="input leg-game-select" id="lg' + i + '" data-input="leg-game" data-i="' + i + '">' +
+    const g = list.find((x) => x.id === l.gameId);
+    const when = g ? '<div class="leg-when">' + I.check(12) + ' ' + esc(U.startVerb(g.sport) + ' ' + gameWhen(g.startsAt)) + ' <span class="muted">(from the schedule)</span></div>'
+      : l.gameId === 'none' ? '<div class="leg-when muted">Enter the start time above.</div>' : '';
+    return '<label class="lab" for="lg' + i + '">' + (p.legs.length > 1 ? 'Game for pick ' + (i + 1) : 'Game') + '</label><select class="input leg-game-select" id="lg' + i + '" data-input="leg-game" data-i="' + i + '">' +
       '<option value=""' + (!l.gameId ? ' selected' : '') + '>Choose the game…</option>' +
-      Object.entries(days).map(([d, gs]) => '<optgroup label="' + esc(d) + '">' + gs.map((g) => '<option value="' + esc(g.id) + '"' + (l.gameId === g.id ? ' selected' : '') + '>' + esc(g.away + ' @ ' + g.home + ' · ' + U.clock(g.startsAt)) + '</option>').join('') + '</optgroup>').join('') +
-      '<option value="none"' + (l.gameId === 'none' ? ' selected' : '') + '>Game not listed (enter the time)</option></select>';
+      Object.entries(days).map(([d, gs]) => '<optgroup label="' + esc(d) + '">' + gs.map((g) => '<option value="' + esc(g.id) + '"' + (l.gameId === g.id ? ' selected' : '') + '>' + esc(g.away + ' @ ' + g.home + ' · ' + new Date(g.startsAt).toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + U.clock(g.startsAt)) + '</option>').join('') + '</optgroup>').join('') +
+      '<option value="none"' + (l.gameId === 'none' ? ' selected' : '') + '>Game not listed (enter the time)</option></select>' + when;
   }
 
   function viewPost() {
@@ -571,7 +574,7 @@
     const glist = gamesFor(p.sport);
     const hasGames = !!(glist && glist.length);
     const needTime = !hasGames || p.legs.some((l) => l.gameId === 'none');
-    const gameHint = !glist ? 'Loading games…' : !hasGames ? 'No upcoming ' + U.sport(p.sport).label + ' games on our schedule right now. Enter when the game starts.' : 'Pick each game from the schedule. The start time comes from the schedule, and fans see it’s verified.';
+    const gameHint = !glist ? 'Loading games…' : !hasGames ? 'No upcoming ' + U.sport(p.sport).label + ' games on our schedule right now. Enter when the game starts.' : 'Choose the game below. Its start time fills in from the schedule, and fans see it’s verified.';
     const opt = (v, t, s, dis) => '<button type="button" class="option" aria-pressed="' + (p.visibility === v) + '" data-act="post-vis" data-v="' + v + '"' + (dis ? ' disabled' : '') + '><span class="radio"><i></i></span><span><span class="t">' + t + '</span><br><span class="s">' + s + '</span></span></button>';
     return shell('', '<div class="page slim r"><div class="page-head"><div><h1 class="title">Post a slip</h1><div class="subtitle">Post before the game starts. Every result counts toward your record.</div></div></div>' +
       '<form data-form="post" novalidate style="display:flex;flex-direction:column;gap:18px">' +

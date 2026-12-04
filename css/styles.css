@@ -452,3 +452,4 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .leg-block { display: flex; flex-direction: column; gap: 6px; }
 .leg-block + .leg-block { padding-top: 10px; border-top: 1px dashed var(--line-dark); }
 .leg-game { display: block; font-family: Inter, system-ui, sans-serif; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.leg-when { font-size: 13px; color: var(--gold); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
