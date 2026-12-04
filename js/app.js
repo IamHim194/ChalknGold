@@ -158,8 +158,8 @@
     return '<article class="card">' +
       '<div class="card-head"><a href="#/u/' + esc(b.handle) + '" aria-label="' + esc(b.handle) + '’s profile">' + U.avatar(b, 40) + '</a>' +
       '<div class="who"><div class="name">' + nameLink(b) + sportTag(sl.sport) + '</div><div class="meta">' + esc(meta) + linkedBadge(sl) + '</div></div>' + (sl.result === 'pending' ? '<span class="badge pending"' + verifiedTitle(sl) + '>' + (sl.timeVerified ? I.check(11) + ' ' : '') + esc(U.startText(sl)) + '</span>' : resultBadge(sl.result)) + '</div>' +
-      '<div class="slip"><div class="slip-top"><span class="slip-type caps">' + U.sportIcon(sl.sport, 14) + esc(U.sport(sl.sport).label + ' · ' + kindLabel(sl)) + '</span><span class="odds">' + esc(U.slipOdds(sl)) + '</span></div>' +
-      legs + '<div class="rule gold"></div><div class="slip-foot"><span class="muted">Stake ' + U.money(sl.stake) + '</span>' + foot + '</div></div>' +
+      '<div class="slip' + (sl.result === 'won' ? ' has-stamp' : '') + '"><div class="slip-top"><span class="slip-type caps">' + U.sportIcon(sl.sport, 14) + esc(U.sport(sl.sport).label + ' · ' + kindLabel(sl)) + '</span><span class="odds">' + esc(U.slipOdds(sl)) + '</span></div>' +
+      legs + '<div class="rule gold"></div><div class="slip-foot"><span class="muted">Stake ' + U.money(sl.stake) + '</span>' + foot + '</div>' + (sl.result === 'won' ? '<span class="cashed-stamp" aria-hidden="true">CASHED</span>' : '') + '</div>' +
       (sl.photo ? '<img class="slip-photo" src="' + esc(sl.photo) + '" alt="Photo of the slip">' : '') +
       (sl.note ? '<p class="note">' + esc(sl.note) + '</p>' : '') +
       (actions.length ? '<div class="card-actions">' + actions.join('') + '</div>' : '') +
