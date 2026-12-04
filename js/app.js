@@ -237,41 +237,69 @@
     const list = upcomingFor(sport);
     if (!list || !list.length) return '';
     const u = me(), bettor = u && u.role === 'bettor';
-    return '<section class="games-strip" aria-label="Upcoming games"><div class="gs-head"><span class="lab">Upcoming games</span><span class="muted">' + (bettor ? 'Tap a game to post a slip on it' : 'Start times update automatically') + '</span></div><div class="gs-row">' +
+    return '<section class="games-strip" aria-label="Upcoming games"><div class="gs-head"><span class="lab">Upcoming games</span><span class="muted gs-hint">' + (bettor ? 'Tap a game to post a slip on it' : 'Start times update automatically') + '</span>' +
+      '<span class="gs-nav"><button type="button" data-act="gs-nav" data-d="-1" aria-label="Earlier games">‹</button><button type="button" data-act="gs-nav" data-d="1" aria-label="Later games">›</button></span></div><div class="gs-row"><div class="gs-track">' +
       list.map((g) => '<button type="button" class="gs-card" data-act="gs-pick" data-id="' + esc(g.id) + '" data-sport="' + esc(g.sport) + '" aria-label="' + esc(g.away + ' at ' + g.home + ', ' + gameDay(g.startsAt)) + '">' +
         '<span class="gs-top">' + U.sportIcon(g.sport, 13) + esc(U.sport(g.sport).label) + '<span class="gs-when">' + esc(gameDay(g.startsAt)) + '</span></span>' +
         '<span class="gs-team">' + esc(g.away) + '</span><span class="gs-team"><span class="muted">@</span> ' + esc(g.home) + '</span>' +
         '<span class="gs-foot">' + (g.slips ? g.slips + (g.slips === 1 ? ' slip' : ' slips') + ' posted' : (bettor ? 'Be the first to post' : 'No slips yet')) + '</span></button>').join('') +
-      '</div></section>';
+      '</div></div></section>';
   }
 
-  // The games strip glides slowly to the left on its own, like a ticker, and loops. It pauses while someone hovers,
-  // touches, swipes or tabs into it, and stays put for people who turn off motion. Survives re-renders.
+  // The games strip glides slowly to the left on its own, like a ticker, in a seamless loop.
+  // People can drag, swipe or trackpad-scroll it either way (with a little momentum) or use the ‹ › arrows.
+  // It pauses while hovered or touched and for a few seconds after, and doesn't glide for people who turn off motion.
+  // Moved with transform (fractions of a pixel), so it stays smooth. State lives here, so it survives re-renders.
+  const G = { x: 0, v: 0, drag: null, hold: 0, target: null, eatClick: false };
   (function glideGames() {
     const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let last = 0, holdUntil = 0;
-    const hold = (e) => { if (e.target.closest && e.target.closest('.gs-row')) holdUntil = performance.now() + 3500; };
-    ['pointerdown', 'touchstart', 'wheel', 'focusin'].forEach((ev) => document.addEventListener(ev, hold, { passive: true }));
+    const SPEED = 0.03; // pixels per millisecond
+    let last = 0;
+    const rowOf = (e) => e.target.closest && e.target.closest('.gs-row[data-loop]');
+    const holdFor = (ms) => { G.hold = performance.now() + ms; };
+    document.addEventListener('pointerdown', (e) => {
+      if (!rowOf(e) || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      G.drag = { x0: e.clientX, gx: G.x, moved: false, lx: e.clientX, lt: performance.now() }; G.v = 0; G.target = null; holdFor(3500);
+    });
+    window.addEventListener('pointermove', (e) => {
+      const d = G.drag; if (!d) return;
+      const dx = e.clientX - d.x0, now = performance.now();
+      if (Math.abs(dx) > 6) d.moved = true;
+      G.x = d.gx - dx;
+      if (now > d.lt) { G.v = 0.8 * G.v + 0.2 * (-(e.clientX - d.lx) / (now - d.lt)); d.lx = e.clientX; d.lt = now; }
+      document.querySelector('.gs-row')?.classList.toggle('dragging', d.moved);
+    });
+    const end = () => { if (!G.drag) return; G.eatClick = G.drag.moved; if (!G.drag.moved) G.v = 0; G.drag = null; holdFor(3500); document.querySelector('.gs-row')?.classList.remove('dragging'); };
+    window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+    // A drag shouldn't count as tapping a game.
+    document.addEventListener('click', (e) => { if (G.eatClick && e.target.closest && e.target.closest('.gs-row')) { e.stopPropagation(); e.preventDefault(); } G.eatClick = false; }, true);
+    document.addEventListener('wheel', (e) => {
+      if (!rowOf(e)) return;
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
+      if (!d) return;
+      e.preventDefault(); G.x += d; G.v = 0; G.target = null; holdFor(3500);
+    }, { passive: false });
+    document.addEventListener('focusin', (e) => { if (e.target.closest && e.target.closest('.gs-row')) holdFor(5000); });
     function frame(t) {
-      const row = document.querySelector('.gs-row');
-      if (row && !still) {
+      const row = document.querySelector('.gs-row'), track = row && row.querySelector('.gs-track');
+      if (track) {
         if (!row.dataset.ready) {
           row.dataset.ready = '1';
           // Only loop when the games don't all fit; the copy makes the loop seamless.
-          if (row.scrollWidth > row.clientWidth + 4) {
-            Array.from(row.children).forEach((c) => { const k = c.cloneNode(true); k.setAttribute('aria-hidden', 'true'); k.tabIndex = -1; row.appendChild(k); });
-            row.dataset.loop = '1';
+          if (track.scrollWidth > row.clientWidth + 4) {
+            Array.from(track.children).forEach((c) => { const k = c.cloneNode(true); k.setAttribute('aria-hidden', 'true'); k.tabIndex = -1; track.appendChild(k); });
+            row.dataset.loop = '1'; row.closest('.games-strip').classList.add('looping');
           }
         }
         if (row.dataset.loop) {
-          const half = row.scrollWidth / 2, dt = last ? Math.min(t - last, 50) : 0;
-          if (t > holdUntil && !row.matches(':hover')) {
-            ui.gsPos = ((ui.gsPos || row.scrollLeft) + dt * 0.028) % half;
-            row.scrollLeft = ui.gsPos;
-          } else {
-            if (row.scrollLeft >= half) row.scrollLeft -= half;
-            ui.gsPos = row.scrollLeft;
-          }
+          const n = track.children.length / 2, P = track.children[n].offsetLeft - track.children[0].offsetLeft; // one full loop
+          const dt = last ? Math.min(t - last, 50) : 0;
+          if (G.drag) { /* moved by pointermove */ }
+          else if (G.target !== null) { const step = (G.target - G.x) * Math.min(1, dt * 0.006); G.x += step; if (Math.abs(G.target - G.x) < 0.3) { G.x = G.target; G.target = null; } }
+          else if (Math.abs(G.v) > 0.005) { G.x += G.v * dt; G.v *= Math.pow(0.94, dt / 16); }
+          else if (!still && t > G.hold && !row.matches(':hover')) G.x += dt * SPEED;
+          if (P > 0 && (G.x >= P || G.x < 0)) { const w = Math.floor(G.x / P) * P; G.x -= w; if (G.target !== null) G.target -= w; if (G.drag) G.drag.gx -= w; }
+          track.style.transform = 'translate3d(' + (-G.x).toFixed(2) + 'px,0,0)';
         }
       }
       last = t; requestAnimationFrame(frame);
@@ -1158,6 +1186,7 @@
     'close-modal': () => { U.closeModal(); if (ui.tailDirty) { ui.tailDirty = false; rerender(); } },
     'feed-tab': (el) => go(el.dataset.v === 'discover' ? '#/discover' : el.dataset.v === 'top' ? '#/top' : '#/following'),
     sport: (el) => { ui.sport = el.dataset.v; rerender(); },
+    'gs-nav': (el) => { const card = document.querySelector('.gs-card'); const w = card ? card.offsetWidth + 12 : 236; G.v = 0; G.target = (G.target !== null ? G.target : G.x) + (+el.dataset.d) * w; G.hold = performance.now() + 4000; },
     'gs-pick': (el) => {
       const u = me();
       if (u && u.role === 'bettor') {

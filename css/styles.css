@@ -456,9 +456,18 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 /* Home: upcoming games strip. No scrollbar; it glides slowly on its own and pauses when touched or hovered. */
 .games-strip { margin: 14px 0 6px; }
 .gs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; font-size: 12px; }
-.gs-row { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 8px; scrollbar-width: none; -ms-overflow-style: none; overscroll-behavior-x: contain;
+.gs-row { overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none;
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); }
-.gs-row::-webkit-scrollbar { display: none; }
+.gs-track { display: flex; gap: 12px; padding: 4px 2px 8px; width: max-content; will-change: transform; }
+.gs-row[data-loop] { cursor: grab; } .gs-row.dragging { cursor: grabbing; } .gs-row.dragging .gs-card { pointer-events: none; }
+.gs-card { -webkit-user-drag: none; }
+.gs-head .gs-hint { margin-left: auto; }
+.gs-nav { display: none; gap: 6px; }
+.games-strip.looping .gs-nav { display: inline-flex; }
+.gs-nav button { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--gold); background: var(--panel); color: var(--gold); font-size: 18px; line-height: 1; display: grid; place-items: center; cursor: pointer; transition: background .2s, color .2s; }
+.gs-nav button:hover, .gs-nav button:focus-visible { background: var(--gold); color: #000; outline: none; }
+.gs-head { align-items: center; }
+@media (max-width: 760px) { .gs-head .gs-hint { display: none; } .gs-head .gs-nav { margin-left: auto; } }
 .gs-card { flex: 0 0 224px; display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 13px 15px; border-radius: 16px;
   background: linear-gradient(180deg, #1A1E24 0%, var(--panel) 100%); border: 1px solid var(--gold); color: var(--ink); font: inherit; cursor: pointer;
   transition: box-shadow .25s ease, transform .25s ease; }
