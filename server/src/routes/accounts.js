@@ -16,7 +16,7 @@ const EMAIL_RE = /^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$/;
 export function publicMe(u) {
   if (!u) return null;
   const { username, email, role, birthday, state, verify, emailVerified, strikes, created, termsVersion, rg, books, lastLoc, idState, verifiedAt, seenAt } = u;
-  return { alertsOff: !!u.alertsOff, alertMute: u.alertMute || [], username, email, role, birthday, state, verify: verify || 'none', emailVerified: !!emailVerified, strikes: strikes || 0, banned: false, created, termsVersion, rg: rg || {}, books: books || [], lastLoc, idState, verifiedAt, seenAt };
+  return { alertsOff: !!u.alertsOff, alertMute: u.alertMute || [], notifyFree: u.notifyFree || [], username, email, role, birthday, state, verify: verify || 'none', emailVerified: !!emailVerified, strikes: strikes || 0, banned: false, created, termsVersion, rg: rg || {}, books: books || [], lastLoc, idState, verifiedAt, seenAt };
 }
 
 // Break / self-exclusion message (same wording as the site).
@@ -169,13 +169,28 @@ accounts.post('/me/become-bettor', requireUser, (req, res) => {
   res.json({ me: publicMe(u) });
 });
 
+// Free-pick alerts: the bell on a bettor's profile. Anyone logged in can get an email when that bettor posts a
+// free slip, without subscribing. Turning it on also clears an old "stop emails about this bettor".
+accounts.post('/me/notify', requireUser, (req, res) => {
+  const u = req.user, h = String(req.body?.handle || ''), on = !!req.body?.on;
+  const b = db().users[h];
+  if (!b || b.role !== 'bettor' || b.banned) return res.status(404).json({ error: 'Bettor not found.' });
+  if (h === u.username) return res.status(400).json({ error: 'You can’t get alerts for your own slips.' });
+  const list = (u.notifyFree || []).filter((x) => x !== h);
+  if (on) { if (list.length >= 500) return res.status(400).json({ error: 'You follow the most bettors allowed.' }); list.push(h); u.alertMute = (u.alertMute || []).filter((x) => x !== h); }
+  u.notifyFree = list;
+  if (on && u.alertsOff) u.alertsOff = false; // they just asked for an email
+  save();
+  res.json({ me: publicMe(u) });
+});
+
 // Turn-off link in alert emails: works without logging in. GET from the email link; POST is the one-click
 // unsubscribe Gmail and Apple Mail send from their own button (List-Unsubscribe-Post).
 function alertsOff(req) {
   const u = db().users[String(req.query.u || '')];
   if (!checkKey(u, req.query.k)) return null;
   const b = String(req.query.b || '');
-  if (b && db().users[b]) u.alertMute = [...new Set([...(u.alertMute || []), b])];
+  if (b && db().users[b]) { u.alertMute = [...new Set([...(u.alertMute || []), b])]; u.notifyFree = (u.notifyFree || []).filter((h) => h !== b); }
   else u.alertsOff = true;
   save(); return { u, b };
 }

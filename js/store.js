@@ -237,6 +237,11 @@
 
     // ---------- reports & admin ----------
     report(r) { const s = load(); const u = S.user(); s.reports.push(Object.assign({ id: 'r' + Date.now().toString(36), by: u ? u.username : 'guest', at: Date.now(), status: 'open' }, r)); save(); },
+    notifyFree(handle, on) {
+      const u = S.user(); if (!u) return Promise.reject(new Error('Log in first.'));
+      u.notifyFree = (u.notifyFree || []).filter((h) => h !== handle); if (on) { u.notifyFree.push(handle); u.alertMute = (u.alertMute || []).filter((h) => h !== handle); u.alertsOff = false; }
+      save(); return Promise.resolve(u);
+    },
     resendConfirm() { return Promise.resolve({ ok: true }); },
     updateUser(username, patch) { const u = S.findUser(username); if (u) { Object.assign(u, patch); save(); } },
     setVerify(username, v) { const u = S.findUser(username); if (u) { u.verify = v; save(); } },

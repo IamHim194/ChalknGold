@@ -14,12 +14,17 @@ const pending = new Map(); // bettor -> { slipIds, timer }
 
 const hasAccess = (s) => LIVE.includes(s.status) || (s.status === 'canceled' && s.currentPeriodEnd > Date.now());
 
-// Who should hear about a new slip from `bettor`.
-export function alertList(bettor) {
-  const names = new Set(Object.values(db().subscriptions).filter((s) => s.handle === bettor && hasAccess(s)).map((s) => s.username));
-  return [...names].map((n) => db().users[n]).filter((u) => u && u.username !== bettor && !u.banned && u.email && u.emailVerified &&
-    !u.alertsOff && !(u.alertMute || []).includes(bettor) && !(u.rg && u.rg.until > Date.now()));
+// Who should hear about new slips from `bettor`: subscribers (every slip) and people who turned on free-pick
+// alerts from the bettor's profile without subscribing (free slips only).
+const canGet = (u, bettor) => u && u.username !== bettor && !u.banned && u.email && u.emailVerified &&
+  !u.alertsOff && !(u.alertMute || []).includes(bettor) && !(u.rg && u.rg.until > Date.now());
+export function alertGroups(bettor) {
+  const subNames = new Set(Object.values(db().subscriptions).filter((s) => s.handle === bettor && hasAccess(s)).map((s) => s.username));
+  const subs = [...subNames].map((n) => db().users[n]).filter((u) => canGet(u, bettor));
+  const free = Object.values(db().users).filter((u) => !subNames.has(u.username) && (u.notifyFree || []).includes(bettor) && canGet(u, bettor));
+  return { subs, free };
 }
+export const alertList = (bettor) => alertGroups(bettor).subs;
 
 // The per-user key in turn-off links. Random, stored on the user, so a link can't be guessed or forged.
 function alertKey(u) { if (!u.alertKey) { u.alertKey = randomBytes(18).toString('base64url'); save(); } return u.alertKey; }
@@ -33,16 +38,19 @@ export function checkKey(u, k) {
 const when = (t) => new Date(t).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York', timeZoneName: 'short' });
 const odds = (o) => (o > 0 ? '+' + o : String(o).replace('-', '−'));
 
-export function alertEmail(u, bettor, slips) {
+export function alertEmail(u, bettor, slips, lockedCount = 0, free = false) {
   const n = slips.length, sports = [...new Set(slips.map((s) => s.sport.toUpperCase()))].join(', ');
-  const subject = n === 1 ? `${bettor} posted a new ${sports} slip` : `${bettor} posted ${n} new slips (${sports})`;
+  const kind = free ? 'free' : 'new';
+  const subject = n === 1 ? `${bettor} posted a ${kind} ${sports} slip` : `${bettor} posted ${n} ${kind} slips (${sports})`;
   const link = `${config.appUrl}/#/u/${encodeURIComponent(bettor)}`;
   const offAll = offLink(u), offOne = offLink(u, bettor);
+  const teaserText = lockedCount ? `\n\n${bettor} also posted ${lockedCount} subscriber-only slip${lockedCount > 1 ? 's' : ''}. Subscribe to see ${lockedCount > 1 ? 'them' : 'it'}: ${link}/subscribe` : '';
+  const teaserHtml = lockedCount ? `<div style="border:1px dashed #D4AF37;border-radius:12px;padding:12px 16px;margin:0 0 12px;color:#ddd;font-size:14px">🔒 ${esc(bettor)} also posted <b>${lockedCount} subscriber-only slip${lockedCount > 1 ? 's' : ''}</b>. <a href="${esc(link)}/subscribe" style="color:#D4AF37">Subscribe to see ${lockedCount > 1 ? 'them' : 'it'}</a>.</div>` : '';
   const lines = slips.map((s) => {
     const legs = s.legs.map((l) => `  • ${l.pick} (${l.odds.replace('-', '−')})${l.game ? ' · ' + l.game : ''}`).join('\n');
     return `${s.sport.toUpperCase()} ${s.kind === 'parlay' ? s.legs.length + '-leg parlay ' + odds(s.odds) : 'straight bet'} · $${s.stake} · starts ${when(s.startsAt)}\n${legs}${s.note ? '\n  "' + s.note + '"' : ''}`;
   });
-  const text = `Hi ${u.username},\n\n${bettor} just posted:\n\n${lines.join('\n\n')}\n\nSee it on Chalk & Gold: ${link}\n\n` +
+  const text = `Hi ${u.username},\n\n${bettor} just posted:\n\n${lines.join('\n\n')}${teaserText}\n\nSee it on Chalk & Gold: ${link}\n\n` +
     `Bet responsibly. If gambling stops being fun, call 1-800-GAMBLER.\n\n` +
     `Stop emails about ${bettor}: ${offOne}\nStop all new-slip emails: ${offAll}\nOr change this anytime on your Subscriptions page.`;
   const card = (s) => `<div style="border:1px solid #333;border-radius:12px;padding:14px 16px;margin:0 0 12px;background:#111">
@@ -53,6 +61,7 @@ ${s.legs.map((l) => `<div style="margin-top:8px;font-size:16px;color:#fff;font-w
 <div style="font-family:Georgia,serif;font-size:22px;color:#D4AF37;margin-bottom:16px">Chalk &amp; Gold</div>
 <p style="font-size:16px;margin:0 0 16px">Hi ${esc(u.username)}, <b>${esc(bettor)}</b> just posted ${n === 1 ? 'a new slip' : n + ' new slips'}:</p>
 ${slips.map(card).join('')}
+${teaserHtml}
 <a href="${esc(link)}" style="display:inline-block;background:#D4AF37;color:#000;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:999px;margin:6px 0 20px">See it on Chalk &amp; Gold</a>
 <p style="font-size:12px;color:#888;margin:0 0 6px">Bet responsibly. If gambling stops being fun, call 1-800-GAMBLER.</p>
 <p style="font-size:12px;color:#888;margin:0"><a href="${esc(offOne)}" style="color:#aaa">Stop emails about ${esc(bettor)}</a> · <a href="${esc(offAll)}" style="color:#aaa">Stop all new-slip emails</a></p>
@@ -64,8 +73,11 @@ async function flush(bettor) {
   const p = pending.get(bettor); pending.delete(bettor); if (!p) return;
   const slips = p.slipIds.map((id) => db().slips[id]).filter((s) => s && !s.removed && s.result === 'pending').sort((a, b) => a.postedAt - b.postedAt);
   if (!slips.length) return;
-  for (const u of alertList(bettor)) {
-    try { await sendMail(alertEmail(u, bettor, slips)); }
+  const { subs, free } = alertGroups(bettor);
+  const freeSlips = slips.filter((s) => s.visibility === 'free'), locked = slips.length - freeSlips.length;
+  const jobs = subs.map((u) => [u, slips, 0, false]).concat(freeSlips.length ? free.map((u) => [u, freeSlips, locked, true]) : []);
+  for (const [u, list, n, isFree] of jobs) {
+    try { await sendMail(alertEmail(u, bettor, list, n, isFree)); }
     catch (e) { console.error('alert email failed', u.username, e.message); }
   }
 }

@@ -381,8 +381,8 @@
       const rec = S.mySubs()[b.handle];
       cta = '<a class="btn btn-line btn-lg btn-block" href="#/u/' + esc(b.handle) + '/chat">Open chat room</a><div class="muted" style="font-size:12px">' + (rec.status === 'active' ? 'Subscribed · renews ' + U.day(rec.renews) : 'Canceled · access until ' + U.day(rec.renews)) + ' · <a href="#/subscriptions">Manage</a></div>';
     } else {
-      cta = '<a class="btn btn-gold btn-lg btn-block glow" href="#/u/' + esc(b.handle) + '/subscribe">Subscribe · ' + U.money(b.price) + '/month</a><div class="muted" style="font-size:12px">Cancel anytime</div>';
-    }
+      cta = '<a class="btn btn-gold btn-lg btn-block glow" href="#/u/' + esc(b.handle) + '/subscribe">Subscribe · ' + U.money(b.price) + '/month</a><div class="muted" style="font-size:12px">Cancel anytime</div>';    }
+    if (!owner && !subbed) cta += notifyBtn(b, u);
     const aside = '<aside class="panel profile-card">' +
       '<div style="position:relative">' + U.avatar(b, 96) + (owner ? '<a href="#/settings/profile" aria-label="Edit profile" style="position:absolute;right:-4px;bottom:-4px;width:36px;height:36px;border-radius:18px;border:3px solid var(--panel);background:var(--gold);color:#000;display:flex;align-items:center;justify-content:center">' + I.plus(16) + '</a>' : '') + '</div>' +
       '<h1>' + esc(b.handle) + (b.verified ? I.verified(22) : '') + '</h1>' +
@@ -470,6 +470,19 @@
       '<p class="fine">Before paying, we check which state your device is in so that state’s age rule applies. Demo: no card is charged. In the live site, payment is handled securely by [Payment Provider] and Chalk &amp; Gold never sees your card. For entertainment only, not betting advice. ' + AGE_LINE + '</p></section></div></div>');
   }
 
+  // Free-pick alerts: the bell on a bettor's profile, for people who don't subscribe.
+  function notifyBtn(b, u) {
+    const on = !!(u && (u.notifyFree || []).indexOf(b.handle) >= 0 && !u.alertsOff);
+    return '<button type="button" class="btn ' + (on ? 'btn-line' : 'btn-quiet') + ' btn-block notify-btn" aria-pressed="' + on + '" data-act="notify-free" data-h="' + esc(b.handle) + '">' + I.bell(18) +
+      (on ? ' Free-pick alerts on' : ' Email me free picks') + '</button><div class="muted" style="font-size:12px">' + (on ? 'You get an email when ' + esc(b.handle) + ' posts a free slip. Tap to turn off.' : 'Not ready to subscribe? Get an email when ' + esc(b.handle) + ' posts a free pick.') + '</div>';
+  }
+  function freeAlertList(u) {
+    const list = (u.notifyFree || []).filter((h) => S.bettor(h) && !S.isSubscribed(h));
+    if (!list.length) return '';
+    return '<section class="panel alert-panel"><div><div style="font-weight:700">Free-pick alerts</div><div class="muted" style="font-size:13px">Bettors you get free-pick emails from without subscribing.</div></div>' +
+      list.map((h) => '<div class="alert-row small"><a href="#/u/' + esc(h) + '" style="display:flex;align-items:center;gap:10px;font-weight:600">' + U.avatar(S.bettor(h), 32) + esc(h) + '</a>' + alertSwitch(!u.alertsOff, 'notify-free', h, 'Free-pick emails from ' + h) + '</div>').join('') + '</section>';
+  }
+
   // New-slip email alerts: one switch for all, plus a per-bettor switch on each subscription card.
   function alertSwitch(on, act, h, label) {
     return '<button type="button" class="switch" role="switch" aria-checked="' + on + '" aria-label="' + esc(label) + '" data-act="' + act + '"' + (h ? ' data-h="' + esc(h) + '"' : '') + '><span class="switch-knob"></span></button>';
@@ -478,7 +491,7 @@
     const on = !u.alertsOff;
     const unconfirmed = API.on() && u.emailVerified === false;
     return '<section class="panel alert-panel"><div class="alert-row"><div><div style="font-weight:700">Email me when they post</div><div class="muted" style="font-size:13px">' +
-      (on ? 'You get an email at ' + esc(u.email || 'your email') + ' when a bettor you subscribe to posts a slip. Slips posted close together come in one email.' : 'New-slip emails are off.') + '</div></div>' +
+      (on ? 'You get an email at ' + esc(u.email || 'your email') + ' when a bettor you subscribe to or get free-pick alerts from posts. Slips posted close together come in one email.' : 'New-slip emails are off.') + '</div></div>' +
       alertSwitch(on, 'alerts-all', '', 'Email me when bettors I subscribe to post') + '</div>' +
       (on && unconfirmed ? '<div class="banner" style="font-size:13px">Confirm your email first. Alerts only go to confirmed addresses. <button class="btn btn-line btn-sm" data-act="resend-confirm">Send the link again</button></div>' : '') + '</section>';
   }
@@ -516,7 +529,7 @@
     }
     const anyAccess = handles.some((h) => subs[h].status === 'active' || subs[h].renews > Date.now());
     return shell('subs', '<div class="page narrow r">' + creator + '<div class="page-head"><div><h1 class="title">Subscriptions</h1><div class="subtitle">' + n + ' active · ' + U.money(total) + '/month</div></div><div style="display:flex;gap:8px;flex-wrap:wrap">' + (API.on() && u.role !== 'bettor' ? '<button class="btn btn-line btn-sm" data-act="portal">Manage billing</button>' : '') + '<a class="btn btn-line btn-sm" href="#/discover">Find more bettors</a></div></div>' +
-      (anyAccess ? alertPanel(u) : '') +
+      (anyAccess || freeAlertList(u) ? alertPanel(u) : '') + freeAlertList(u) +
       (handles.length ? '<div class="grid-cards">' + cards + '</div>' : '<div class="panel empty"><p style="margin:0">You’re not subscribed to anyone yet.</p><a class="btn btn-gold" href="#/discover">Discover bettors</a></div>') + '</div>');
   }
 
@@ -1262,6 +1275,12 @@
       ui.locOk = null; U.closeModal();
       U.toast((el.dataset.mode === 'resub' ? 'Resubscribed to ' : 'Subscribed to ') + h);
       if (el.dataset.mode === 'resub') rerender(); else render();
+    },
+    'notify-free': (el) => {
+      const u = me(), h = el.dataset.h;
+      if (!u) { go('#/login?next=' + encodeURIComponent('#/u/' + h)); return; }
+      const on = !((u.notifyFree || []).indexOf(h) >= 0 && !u.alertsOff);
+      S.notifyFree(h, on).then(() => { U.toast(on ? 'You’ll get an email when ' + h + ' posts a free pick.' + (u.emailVerified === false ? ' Confirm your email first.' : '') : 'Free-pick emails from ' + h + ' are off.'); rerender(); }).catch((e) => U.toast(e.message));
     },
     'alerts-all': () => { const u = me(); const off = !u.alertsOff; S.updateUser(u.username, { alertsOff: off }); U.toast(off ? 'New-slip emails are off.' : 'New-slip emails are on.'); rerender(); },
     'alerts-one': (el) => { const u = me(), h = el.dataset.h; const m = (u.alertMute || []).slice(); const i = m.indexOf(h); if (i >= 0) m.splice(i, 1); else m.push(h); S.updateUser(u.username, { alertMute: m }); U.toast(i >= 0 ? 'You’ll get an email when ' + h + ' posts.' : 'No more emails about ' + h + '.'); rerender(); },

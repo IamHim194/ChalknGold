@@ -93,3 +93,45 @@ test('removed slips are not emailed', async () => {
   await flushAllAlerts();
   assert.equal(alertMails().length, 0);
 });
+
+test('free-pick alerts: non-subscribers who tap the bell get free slips only, with a teaser for locked ones', async () => {
+  const fol = {};
+  await signup(fol, 'Watcher'); confirm('Watcher');
+  // can't follow yourself, a fan, or nobody
+  assert.equal((await call('/api/me/notify', { j: bet, body: { handle: 'SharpSam', on: true } })).status, 400);
+  assert.equal((await call('/api/me/notify', { j: fol, body: { handle: 'FanA', on: true } })).status, 404);
+  const on = await call('/api/me/notify', { j: fol, body: { handle: 'SharpSam', on: true } });
+  assert.equal(on.status, 200); assert.deepEqual(on.json.me.notifyFree, ['SharpSam']);
+
+  // a subscriber-only slip alone: no email to the free follower
+  db().users.SharpSam.verify = 'verified'; save();
+  clearBox();
+  await call('/api/slips', { j: bet, body: { legs: [{ pick: 'Secret Pick', odds: '-110' }], stake: 50, startsAt: Date.now() + 3600e3, sport: 'nba', visibility: 'subs' } });
+  await flushAllAlerts();
+  assert.equal(alertMails().filter((m) => m.to === 'watcher@example.com').length, 0);
+  assert.equal(alertMails().filter((m) => m.to === 'fana@example.com').length, 1); // subscriber still gets it
+
+  // free + locked together: free follower sees the free pick and a count, never the locked pick
+  clearBox();
+  await slip(bet, 'Open Pick');
+  await call('/api/slips', { j: bet, body: { legs: [{ pick: 'Hidden Pick', odds: '+120' }], stake: 50, startsAt: Date.now() + 3600e3, sport: 'nba', visibility: 'subs' } });
+  await flushAllAlerts();
+  const w = alertMails().find((m) => m.to === 'watcher@example.com');
+  assert.ok(w, 'free follower emailed');
+  assert.match(w.subject, /SharpSam posted a free NBA slip/);
+  assert.match(w.text, /Open Pick/);
+  assert.doesNotMatch(w.text, /Hidden Pick|Secret Pick/);
+  assert.match(w.text, /also posted 1 subscriber-only slip/);
+  const s = alertMails().find((m) => m.to === 'fana@example.com');
+  assert.match(s.text, /Hidden Pick/); assert.doesNotMatch(s.text, /subscriber-only/);
+
+  // the email's "stop emails about SharpSam" link turns the bell off
+  const k = db().users.Watcher.alertKey;
+  await call(`/api/alerts/off?u=Watcher&k=${k}&b=SharpSam`);
+  assert.deepEqual(db().users.Watcher.notifyFree, []);
+  // tapping the bell again turns it back on (and clears the mute)
+  const again = await call('/api/me/notify', { j: fol, body: { handle: 'SharpSam', on: true } });
+  assert.deepEqual(again.json.me.notifyFree, ['SharpSam']); assert.deepEqual(again.json.me.alertMute, []);
+  const off = await call('/api/me/notify', { j: fol, body: { handle: 'SharpSam', on: false } });
+  assert.deepEqual(off.json.me.notifyFree, []);
+});
