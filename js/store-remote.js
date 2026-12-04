@@ -15,7 +15,7 @@
 
   function apply(d) {
     mem.me = d.me || null;
-    mem.testMode = !!d.testMode; mem.foundingLeft = d.foundingLeft || 0; mem.foundingLimit = d.foundingLimit || 25;
+    mem.testMode = !!d.testMode; mem.readSlip = !!d.readSlip; mem.foundingLeft = d.foundingLeft || 0; mem.foundingLimit = d.foundingLimit || 25;
     mem.bettors = d.bettors || [];
     mem.slips = d.slips || [];
     mem.subs = d.subs || {};
@@ -86,6 +86,9 @@
     },
     slip(id) { return S.allSlips().find((x) => x.id === id) || null; },
     games(sport, days, limit, perSport, live) { return api('/api/games?sport=' + encodeURIComponent(sport || '') + (days ? '&days=' + days : '') + (limit ? '&limit=' + limit : '') + (perSport ? '&perSport=' + perSport : '') + (live ? '&live=1' : '')).then((r) => r.games || []); },
+    // Reads a slip screenshot on the server and returns form fields: { sport, live, stake, legs, notes, book }.
+    canReadSlip: () => !!mem.readSlip,
+    readSlip(photo) { return api('/api/slips/read', { photo }); },
     addSlip(slip) {
       slip.id = 'tmp' + Date.now().toString(36); slip.pending = true;
       mem.slips.unshift(slip);

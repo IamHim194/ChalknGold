@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { MARKETS, buildPick, bettorGradeError, setFinal, scoreState } from '../grading.js';
 import { queueSlipAlert } from '../alerts.js';
+import { readSlip, slipReaderOn, ReadError, readsLeft } from '../slipreader.js';
 import { Router } from 'express';
 import { config } from '../config.js';
 import express from 'express';
@@ -25,7 +26,8 @@ const combinedOdds = (legs) => { const d = slipDecimal({ legs }); if (!(d > 1)) 
 export const content = Router();
 const big = express.json({ limit: '1mb' }); // slips and profiles can carry one photo
 const small = express.json({ limit: '20kb' });
-content.use((req, res, next) => (req.path === '/slips' || req.path === '/profile' || req.path === '/admin/games/import' ? big : small)(req, res, next));
+const photoBody = express.json({ limit: '4mb' }); // a sharper copy of the slip for reading
+content.use((req, res, next) => (req.path === '/slips/read' ? photoBody : req.path === '/slips' || req.path === '/profile' || req.path === '/admin/games/import' ? big : small)(req, res, next));
 const D = 864e5;
 const LIVE = ['active', 'trialing', 'past_due'];
 const SPORTS = ['nfl', 'nba', 'ufc', 'mlb', 'nhl', 'cfb', 'cbb', 'wnba', 'soccer', 'boxing', 'golf', 'tennis'];
@@ -108,7 +110,7 @@ content.get('/bootstrap', (req, res) => {
     const base = `pin:${h}:${p.at}`;
     pins[h] = { text: member(u, h) ? p.text : '', at: p.at, reacts: { fire: counts[base + ':fire'] || 0, money: counts[base + ':money'] || 0, tail: counts[base + ':tail'] || 0 } };
   }
-  const out = { testMode: isAdmin(u) && /_test_/.test(config.stripeKey), foundingLeft: foundingLeft(), foundingLimit: FOUNDING_LIMIT, me: publicMe(u), bettors, slips, subs: mySubs(u), notices: db().notices, pins, pinEmojis: db().pinEmojis,
+  const out = { testMode: isAdmin(u) && /_test_/.test(config.stripeKey), foundingLeft: foundingLeft(), foundingLimit: FOUNDING_LIMIT, me: publicMe(u), bettors, slips, subs: mySubs(u), notices: db().notices, pins, pinEmojis: db().pinEmojis, readSlip: !!(u && u.role === 'bettor' && slipReaderOn()),
     myReacts: u ? Object.fromEntries(Object.values(db().reacts).filter((r) => r.username === u.username).map((r) => [r.key, true])) : {} };
   if (isAdmin(u)) {
     out.reports = Object.values(db().reports).sort((a, b) => b.at - a.at).slice(0, 300);
@@ -153,6 +155,16 @@ content.post('/admin/games/sync', requireAdmin, async (req, res) => {
 });
 
 // ---------- slips ----------
+// Read a screenshot of a bet slip and return the form fields. Nothing is saved: the bettor checks it and posts.
+content.post('/slips/read', requireUser, async (req, res) => {
+  const u = req.user;
+  if (u.role !== 'bettor') return bad(res, 'Only bettor accounts can post slips.', 403);
+  if (!slipReaderOn()) return bad(res, 'Slip reading isn’t turned on.', 503);
+  const photo = req.body && req.body.photo;
+  if (!(typeof photo === 'string' && PHOTO_RE.test(photo) && photo.length < 4_000_000)) return bad(res, 'Add a screenshot of your slip first.');
+  try { res.json({ ...(await readSlip(photo, u.username)), left: readsLeft(u.username) }); }
+  catch (e) { if (e instanceof ReadError) return bad(res, e.message); console.error('Slip read failed', e); bad(res, 'Couldn’t read this picture. Type the picks in.', 500); }
+});
 content.post('/slips', big, requireUser, (req, res) => {
   const u = req.user, b = req.body || {};
   if (u.role !== 'bettor') return bad(res, 'Only bettor accounts can post slips.', 403);

@@ -546,3 +546,14 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
   pointer-events: none; user-select: none; opacity: .95; filter: drop-shadow(0 0 9px rgba(212,175,55,.45)); }
 /* shown for a moment until the Rye font loads, then replaced by the drawn stamp */
 .cashed-stamp.text { width: auto; padding: 6px 16px 4px; border: 3px solid var(--gold); border-radius: 8px; color: var(--gold-hi); font: 400 clamp(22px, 5vw, 34px)/1.1 "Rye", serif; }
+
+/* Slip reader: fill the post form from the screenshot */
+.read-box { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: -6px; padding: 14px 16px; border: 1px solid var(--gold-dim); border-radius: 14px; background: var(--panel-2); font-size: 14px; color: var(--ink-2); line-height: 1.5; }
+.read-box[role="status"]:not(.ok) { flex-direction: row; align-items: center; }
+.read-box.ok { border-color: var(--gold); }
+.read-box.bad { border-color: rgba(248,113,113,.6); color: var(--ink); }
+.read-box ul { margin: 0; padding-left: 18px; color: var(--ink); }
+.read-box b svg { vertical-align: -2px; margin-right: 4px; }
+.read-spin { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid var(--gold-dim); border-top-color: var(--gold); animation: read-spin .8s linear infinite; }
+@keyframes read-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .read-spin { animation-duration: 2.4s; } }

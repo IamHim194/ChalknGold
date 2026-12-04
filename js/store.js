@@ -160,6 +160,14 @@
       for (let d = 0; d < 3; d++) for (let i = 0; i + 1 < T.length; i += 2) out.push({ id: 'demo-' + sport + '-' + d + '-' + i, sport, away: T[(i + d) % T.length], home: T[(i + d + 1) % T.length], startsAt: base.getTime() + d * 864e5 + i * 1800e3 });
       return Promise.resolve(out);
     },
+    // Demo slip reader: pretends to read the screenshot and fills in a pick on the first scheduled game.
+    canReadSlip: () => true,
+    readSlip(photo, sport) {
+      return new Promise((ok) => setTimeout(ok, 1400)).then(() => S.games(sport || 'nba')).then((gs) => {
+        const g = gs[0]; if (!g) return { sport: sport || 'nba', live: false, stake: '50', legs: [{ pick: 'Demo pick', odds: '-110', gameId: '' }], notes: ['Choose the game for “Demo pick”.'], book: 'Demo' };
+        return { sport: g.sport, live: false, stake: '50', book: 'Demo', notes: [], legs: [{ pick: g.away + ' +4.5', odds: '-110', gameId: g.id, market: 'spread', side: 'away', line: 4.5 }, { pick: 'Over 47.5', odds: '-105', gameId: g.id, market: 'total', side: 'over', line: 47.5 }] };
+      });
+    },
     addSlip(slip) { const s = load(); slip.id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); s.slips.push(slip); save(); return slip; },
     grade(id, result) {
       const s = load(); const sl = S.slip(id); if (!sl) return;

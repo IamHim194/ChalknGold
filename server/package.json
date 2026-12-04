@@ -17,6 +17,7 @@
     "make-admin": "node scripts/make-admin.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "express": "^5.3.0",
     "nodemailer": "^10.6.3",
     "stripe": "^23.2.0"

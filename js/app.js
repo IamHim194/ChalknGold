@@ -794,6 +794,32 @@
   const legGame = (p, l) => { const k = p.sport + (p.live ? ':live' : ''); const list = (ui.games[k] && ui.games[k].list) || []; return l.gameId && l.gameId !== 'none' ? list.find((g) => g.id === l.gameId) || null : null; };
   const legText = (p, l) => { const g = legGame(p, l); if (g && l.market !== 'other') { const mp = menuPick(l, g); return mp && mp.pick ? mp.pick : ''; } return l.pick.trim(); };
 
+  // Slip reader: fills the form from the screenshot. Everything stays editable; the bettor checks it before posting.
+  const blankLegs = (p) => p.legs.every((l) => !l.pick && !l.odds && !l.market);
+  function readBox(p) {
+    if (p.reading) return '<div class="read-box" role="status"><span class="read-spin" aria-hidden="true"></span> Reading your slip…</div>';
+    if (p.read && p.read.error) return '<div class="read-box bad" role="alert"><span>' + esc(p.read.error) + '</span><button type="button" class="btn btn-quiet btn-sm" data-act="post-read">Try again</button></div>';
+    if (p.read) return '<div class="read-box ok" role="status"><div><b class="gold">' + I.check(14) + ' Filled in from your screenshot' + (p.read.book ? ' (' + esc(p.read.book) + ')' : '') + '</b><br>Check every pick, the odds and the stake below. If anything is wrong, just fix it.</div>' +
+      (p.read.notes && p.read.notes.length ? '<ul>' + p.read.notes.map((n) => '<li>' + esc(n) + '</li>').join('') + '</ul>' : '') + '<button type="button" class="btn btn-quiet btn-sm" data-act="post-read">Read it again</button></div>';
+    return '<div class="read-box"><div><b style="color:var(--ink)">Skip the typing</b><br>We can read the slip and fill in the picks, odds and stake for you. You can change anything after.</div><button type="button" class="btn btn-gold btn-sm" data-act="post-read">Fill in from my screenshot</button></div>';
+  }
+  async function readPost() {
+    const p = ui.post; if (!p || !p.photo || p.reading) return;
+    p.reading = true; p.read = null; rerender();
+    try {
+      const pic = ui.postFile ? await U.shrinkImage(ui.postFile, 1600) : p.photo; // sharper copy for reading
+      const r = await S.readSlip(pic, p.sport);
+      if (ui.post !== p) return;
+      if (r.sport) p.sport = r.sport;
+      p.live = !!r.live && !!U.LIVE_WINDOW[p.sport];
+      if (r.stake) p.stake = r.stake;
+      if (r.legs && r.legs.length) p.legs = r.legs.map((l) => ({ pick: l.pick || '', odds: l.odds || '', gameId: l.gameId || '', market: l.market || '', side: l.side || '', line: l.line == null ? '' : String(l.line) }));
+      p.read = { notes: r.notes || [], book: r.book || '' };
+    } catch (e) { p.read = { error: (e && e.message) || 'Couldn’t read this picture. Type the picks in.' }; }
+    p.reading = false;
+    if (ui.post === p) rerender();
+  }
+
   function viewPost() {
     const block = bettorOnly('#/post'); if (block) return block;
     const u = me(); const verified = u.verify === 'verified';
@@ -815,6 +841,7 @@
       '<div class="field"><span class="lab">When did you bet it?</span><div class="post-mode">' + mode(false, 'Before the game', 'A regular slip') + mode(true, '<span class="lv-dot"></span> Live bet', 'The game already started') + '</div></div>' +
       (p.live ? '<div class="banner live-rules"><div><b>Live bet rules</b><br>Pick a game in progress · post in the first part of the game · odds no shorter than −' + U.LIVE_MAX_FAV + ' · a screenshot of your bet is required · subscribers get an alert right away.</div></div>' : '') +
       '<label class="upload' + (p.live && !p.photo ? ' need' : '') + '">' + (p.photo ? '<img src="' + esc(p.photo) + '" alt="Your slip photo"><span>Slip photo added · tap to retake</span>' : I.camera(28) + '<span><b style="color:var(--ink)">' + (p.live ? 'Add a screenshot of your live bet' : 'Add a photo of your slip') + '</b><br>' + (p.live ? 'Required: it shows the time and the odds you got' : 'Screenshot or picture from your sportsbook (optional)') + '</span>') + '<input type="file" accept="image/*" data-input="post-photo" aria-label="Slip photo"></label>' +
+      (p.photo && S.canReadSlip && S.canReadSlip() ? readBox(p) : '') +
       '<div class="form-grid"><div class="field"><label class="lab" for="ps-sport">Sport</label><select class="input" id="ps-sport" data-input="post-field" data-k="sport">' + U.SPORTS.map((s) => '<option value="' + s.id + '"' + (s.id === p.sport ? ' selected' : '') + '>' + esc(s.label) + '</option>').join('') + '</select></div>' +
       (needTime ? '<div class="field"><label class="lab" for="ps-start">' + (hasGames ? 'Start time for the game not listed' : 'Game starts') + '</label><input class="input" id="ps-start" type="datetime-local" data-input="post-field" data-k="start" value="' + esc(p.start) + '"></div>' : '<div></div>') + '</div>' +
       '<div class="hint" style="margin-top:-8px">' + esc(gameHint) + '</div>' +
@@ -1581,6 +1608,7 @@
     'leg-add': () => { const prev = ui.post.legs[ui.post.legs.length - 1]; ui.post.legs.push({ pick: '', odds: '', gameId: prev && prev.gameId === 'none' ? 'none' : '' }); rerender(); const ins = document.querySelectorAll('[data-k="pick"]'); ins[ins.length - 1].focus(); },
     'leg-del': (el) => { ui.post.legs.splice(+el.dataset.i, 1); rerender(); },
     'post-vis': (el) => { ui.post.visibility = el.dataset.v; rerender(); },
+    'post-read': () => readPost(),
     'post-live': (el) => { const v = !!el.dataset.v; if (!!ui.post.live === v) return; ui.post.live = v; ui.post.legs.forEach((l) => { l.gameId = ''; }); rerender(); },
     'edit-sport': (el) => { const s = ui.edit.sports, i = s.indexOf(el.dataset.v); if (i >= 0) s.splice(i, 1); else s.push(el.dataset.v); rerender(); },
     'edit-photo-rm': () => { ui.edit.photo = ''; rerender(); },
@@ -1716,7 +1744,11 @@
       const dec = legs.reduce((a, l) => a * (l.odds ? U.toDec(l.odds) : 1), 1);
       document.getElementById('ps-odds').textContent = filled ? (legs.length > 1 ? legs.length + '-leg parlay' : 'Straight bet') + ' · ' + U.toAm(dec) : 'American odds like −110 or +150';
     }
-    else if (k === 'post-photo') { try { ui.post.photo = await U.shrinkImage(el.files[0], 900); rerender(); } catch (err) { U.toast(err.message); } }
+    else if (k === 'post-photo') {
+      try { const f = el.files[0]; ui.post.photo = await U.shrinkImage(f, 900); ui.postFile = f; ui.post.read = null; }
+      catch (err) { U.toast(err.message); return; }
+      if (S.canReadSlip && S.canReadSlip() && blankLegs(ui.post)) readPost(); else rerender(); // nothing typed yet: read it right away
+    }
     else if (k === 'edit-bio') { ui.edit.bio = el.value; document.getElementById('ep-count').textContent = el.value.length; document.getElementById('ep-err').textContent = ''; }
     else if (k === 'edit-photo') { try { ui.edit.photo = await U.shrinkImage(el.files[0], 256); rerender(); } catch (err) { U.toast(err.message); } }
     else if (k === 'price-val') { const d = el.value.replace(/\D/g, '').slice(0, 3); if (d !== el.value) el.value = d; ui.price.price = d ? parseInt(d, 10) : NaN; priceUpdate(true); }
@@ -1807,7 +1839,7 @@
       if (p.live) sl.live = true;
       sl.odds = U.slipOdds(sl);
       try { S.addSlip(sl); } catch (x) { sl.photo = ''; S.state.slips.pop(); try { S.addSlip(sl); U.toast('Photo was too big to keep in the demo, slip posted without it'); } catch (y) { err.textContent = 'Couldn’t save. Try reset demo data.'; return; } }
-      ui.post = null; U.toast(sl.live ? 'Live bet posted' : sl.visibility === 'free' ? 'Free slip posted' : 'Posted to subscribers'); go('#/u/' + me().username);
+      ui.post = null; ui.postFile = null; U.toast(sl.live ? 'Live bet posted' : sl.visibility === 'free' ? 'Free slip posted' : 'Posted to subscribers'); go('#/u/' + me().username);
     }
   });
 
