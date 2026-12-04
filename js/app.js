@@ -181,10 +181,24 @@
       U.SPORTS.map((s) => '<button type="button" class="chip' + (sel === s.id ? '' : ' chalk') + '" aria-pressed="' + (sel === s.id) + '" data-act="' + act + '" data-v="' + s.id + '">' + U.sportIcon(s.id, 16) + esc(s.label) + '</button>').join('') + '</nav>';
   }
 
+  // Live site before the first picks: explain what's coming instead of showing an empty feed.
+  const launching = () => S.live && S.allSlips().length === 0;
+  function launchPanel(compact) {
+    const u = me();
+    const primary = u && u.role === 'bettor' ? '<a class="btn btn-gold" href="#/post">Post your first slip</a>'
+      : u && u.role === 'admin' ? '' : '<a class="btn btn-gold" href="' + (u ? '#/become-bettor' : '#/signup?role=bettor') + '">Become a founding bettor</a>';
+    const step = (n, t, d) => '<div class="launch-step"><span class="launch-n">' + n + '</span><div><div style="font-weight:600">' + t + '</div><div class="muted" style="font-size:13px;line-height:1.45">' + d + '</div></div></div>';
+    return '<section class="panel launch' + (compact ? ' compact' : '') + '"><div class="launch-tag">Now launching</div>' +
+      '<h2 class="display launch-h">The first picks are on the way</h2>' +
+      '<p class="launch-p">Chalk &amp; Gold is brand new. Our founding bettors are joining now, and every slip they post starts a public record from day one.</p>' +
+      (compact ? '' : '<div class="launch-steps">' + step(1, 'Posted before the game', 'No picks after kickoff.') + step(2, 'Graded and final', 'Every result counts, wins and losses.') + step(3, 'Records you can trust', 'Win rate and profit, the same for everyone.') + '</div>') +
+      (primary ? '<div class="launch-cta">' + primary + '</div>' : '') + '</section>';
+  }
   function topBettorsPanel() {
     const list = S.bettors().slice().sort((a, b) => b.month.units - a.month.units).slice(0, 4);
     return '<aside class="panel" style="display:flex;flex-direction:column;gap:12px"><h2 class="chalk" style="margin:0 0 4px;font-size:18px">Top bettors this month</h2>' +
       list.map((b) => { const r = recordOf(b); return '<div class="list-row">' + U.avatar(b, 40) + '<div class="grow"><div style="font-weight:600;font-size:14px">' + esc(b.handle) + (b.verified ? I.verified(14) : '') + '</div><div class="muted" style="font-size:12px">' + r.rate + '% · ' + r.w + '–' + r.l + '</div></div><a href="#/u/' + esc(b.handle) + '" style="font-size:13px;font-weight:700;padding:12px 4px">View</a></div>'; }).join('') +
+      (list.some((b) => b.month.w + b.month.l > 0) ? '' : '<p class="muted" style="margin:0;font-size:13px">No graded slips this month yet.</p>') +
       '<a class="btn btn-line btn-sm" href="#/leaderboard">Full leaderboard</a></aside>';
   }
   function bettorPitch() {
@@ -213,7 +227,7 @@
       if (!slips.length) {
         body = t === 'following'
           ? '<div class="panel empty">' + (u ? '<p style="margin:0">Slips from bettors you subscribe to show up here.</p>' : '<p style="margin:0">Log in to see slips from the bettors you follow.</p>') + '<button class="btn btn-gold" data-act="feed-tab" data-v="discover">Discover bettors</button></div>'
-          : '<div class="panel empty">No slips for this sport right now.</div>';
+          : (launching() && ui.sport === 'all' ? launchPanel() : '<div class="panel empty">No slips for this sport right now.</div>');
       }
     }
     const tabs = [['following', 'Following'], ['discover', 'Discover'], ['top', 'Top records']].map(([k, l]) => '<button type="button" class="pill' + (k === t ? '' : ' chalk') + '" aria-pressed="' + (k === t) + '" data-act="feed-tab" data-v="' + k + '">' + l + '</button>').join('');
@@ -240,7 +254,7 @@
     return shell('leaders', '<div class="page narrow r"><div class="page-head"><div><h1 class="title">Leaderboard</h1><div class="subtitle">Ranked by win rate, then profit in units. Records are marked by bettors; automatic grading comes later.</div></div></div>' +
       '<div style="display:flex;flex-direction:column;gap:14px;margin-bottom:20px">' + sportChips(ui.lbSport, 'lb-sport') + '<div class="pills">' + perBtns + '</div></div>' +
       '<div style="display:flex;justify-content:space-between;color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.8px;margin:0 4px 10px"><span>TOP ' + esc(label) + '</span><span>WIN % · PROFIT</span></div>' +
-      '<div style="display:flex;flex-direction:column;gap:10px">' + (rows.length ? rows.map((x, i) => '<a class="lb-row' + (i === 0 ? ' top1' : '') + '" href="#/u/' + esc(x.b.handle) + '"><span class="lb-rank">' + (i + 1) + '</span>' + U.avatar(x.b, 44) + '<div style="flex:1;min-width:0"><div style="font-weight:700">' + esc(x.b.handle) + (x.b.verified ? I.verified(14) : '') + '</div><div class="muted" style="font-size:13px">' + x.w + '–' + x.l + (per === 'month' ? ' this month' : per === 'd90' ? ' in 90 days' : ' all time') + '</div></div><div style="text-align:right"><div class="display gold" style="font-weight:700;font-size:20px">' + x.rate + '%</div><div style="font-size:13px;color:' + (x.units >= 0 ? 'var(--won)' : 'var(--lost)') + '">' + (x.units >= 0 ? '+' : '') + x.units.toFixed(1) + 'u</div></div></a>').join('') : '<div class="panel empty">No graded slips for this sport yet.</div>') + '</div></div>');
+      '<div style="display:flex;flex-direction:column;gap:10px">' + (rows.length ? rows.map((x, i) => '<a class="lb-row' + (i === 0 ? ' top1' : '') + '" href="#/u/' + esc(x.b.handle) + '"><span class="lb-rank">' + (i + 1) + '</span>' + U.avatar(x.b, 44) + '<div style="flex:1;min-width:0"><div style="font-weight:700">' + esc(x.b.handle) + (x.b.verified ? I.verified(14) : '') + '</div><div class="muted" style="font-size:13px">' + x.w + '–' + x.l + (per === 'month' ? ' this month' : per === 'd90' ? ' in 90 days' : ' all time') + '</div></div><div style="text-align:right"><div class="display gold" style="font-weight:700;font-size:20px">' + x.rate + '%</div><div style="font-size:13px;color:' + (x.units >= 0 ? 'var(--won)' : 'var(--lost)') + '">' + (x.units >= 0 ? '+' : '') + x.units.toFixed(1) + 'u</div></div></a>').join('') : (launching() && ui.lbSport === 'all' ? launchPanel(true) : '<div class="panel empty">No graded slips for this sport yet.</div>')) + '</div></div>');
   }
 
   function viewProfile(handle, tab) {
@@ -665,12 +679,12 @@
     return shell('', '<div class="page r"><div class="page-head"><div><h1 class="title">Admin</h1><div class="subtitle">Approve bettors, handle reports and watch revenue.</div></div></div>' +
       '<div class="grid-cards" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">' +
       [['Bettors', bettors.length], ['Paid subscriptions', subsCount.toLocaleString()], ['Fans pay / month', U.money(gross)], ['Platform keeps / month (after card fees, approx.)', U.money(platform)]].map(([l, v]) => '<div class="panel"><div class="lab">' + l + '</div><div class="display gold" style="font-size:28px;font-weight:700;margin-top:6px">' + v + '</div></div>').join('') + '</div>' +
-      '<p class="muted" style="font-size:12px;margin:8px 0 0">Sample numbers. 20% platform cut, card fees estimated at 2.9% + $0.30 per subscription.</p>' +
+      '<p class="muted" style="font-size:12px;margin:8px 0 0">' + (S.live ? 'From active subscriptions right now.' : 'Sample numbers.') + ' 20% platform cut, card fees estimated at 2.9% + $0.30 per subscription.</p>' +
       '<h2 class="display" style="margin:32px 0 12px;font-size:22px">ID checks waiting (' + pending.length + ')</h2>' +
       (pending.length ? '<div class="panel scroll-x"><table class="tbl"><thead><tr><th>Bettor</th><th>Account state</th><th>ID state</th><th>Age on ID</th><th></th></tr></thead><tbody>' + pending.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.idState || '—') + (x.idState && x.idState === x.state ? ' <span class="gold">✓</span>' : '') + '</td><td>' + (x.birthday ? M.ageFrom(x.birthday) : '—') + '</td><td><div style="display:flex;gap:6px"><button class="btn btn-sm btn-gold" data-act="admin-verify" data-user="' + esc(x.username) + '" data-v="verified">Approve</button><button class="btn btn-sm btn-quiet" data-act="admin-verify" data-user="' + esc(x.username) + '" data-v="none">Reject</button></div></td></tr>').join('') + '</tbody></table></div>' : '<div class="panel muted">No ID checks waiting.</div>') +
       '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Open reports (' + reports.length + ')</h2>' +
-      (reports.length ? '<div class="panel scroll-x"><table class="tbl"><thead><tr><th>When</th><th>What</th><th>Reason</th><th>From</th><th></th></tr></thead><tbody>' + reports.map(reportRow).join('') + '</tbody></table></div>' : '<div class="panel muted">No open reports. Use any Report button to try this out.</div>') +
-      '<p class="muted" style="font-size:13px">Strike rule in this demo: 3 strikes and the account is banned. The plan still has to settle the real rule.</p>' +
+      (reports.length ? '<div class="panel scroll-x"><table class="tbl"><thead><tr><th>When</th><th>What</th><th>Reason</th><th>From</th><th></th></tr></thead><tbody>' + reports.map(reportRow).join('') + '</tbody></table></div>' : '<div class="panel muted">' + (S.live ? 'No open reports.' : 'No open reports. Use any Report button to try this out.') + '</div>') +
+      '<p class="muted" style="font-size:13px">' + (S.live ? 'Strikes: 3 strikes and the account is banned and logged out.' : 'Strike rule in this demo: 3 strikes and the account is banned. The plan still has to settle the real rule.') + '</p>' +
       (S.live ? '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Email</h2><div class="panel" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="muted" style="flex:1;min-width:200px">Send a test email to your own address to check that confirmation and reset emails go out.</span><button class="btn btn-sm btn-gold" data-act="admin-test-email">Send test email</button></div>' : '') +
       '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Accounts</h2><div class="panel scroll-x"><table class="tbl"><thead><tr><th>User</th><th>State</th><th>Type</th><th>ID</th><th>Last pay location</th><th>Strikes</th><th>Status</th></tr></thead><tbody>' +
       st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.role) + '</td><td>' + (x.role === 'admin' ? '—' : esc(x.verify) + (x.idState ? ' (' + esc(x.idState) + ')' : '')) + '</td><td>' + (x.lastLoc ? esc(x.lastLoc.code) + ' · ' + U.rel(x.lastLoc.at) + (x.lastLoc.how === 'demo' ? ' (demo pick)' : '') : '—') + '</td><td>' + (x.strikes || 0) + '</td><td>' + (x.banned ? '<span class="badge lost">BANNED</span>' : '<span class="badge outline">Active</span>') + '</td></tr>').join('') + '</tbody></table></div></div>');
