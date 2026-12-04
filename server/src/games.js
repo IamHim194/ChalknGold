@@ -20,6 +20,22 @@ const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 60);
 // Status of the last sync, shown on the admin page.
 export const syncState = { at: 0, ok: null, added: 0, updated: 0, error: '', remaining: null, lastCost: null, slowed: false };
 
+// Live bets: how long after the start a game still takes live slips, in minutes. Closes well before a typical game
+// ends, so nobody can post a "live" bet once the result is basically known. Team sports only: fights, golf and tennis
+// have no reliable end time.
+export const LIVE_WINDOW = { nfl: 135, cfb: 150, nba: 105, wnba: 90, cbb: 90, mlb: 120, nhl: 105, soccer: 80 };
+export const LIVE_MAX_FAV = 300; // live picks can't be shorter than -300
+export const liveUntil = (g) => LIVE_WINDOW[g.sport] ? g.startsAt + LIVE_WINDOW[g.sport] * 60e3 : 0;
+export const isLiveNow = (g, now = Date.now()) => !!g && g.status === 'scheduled' && g.startsAt <= now && now < liveUntil(g);
+
+// Games in progress that still take live slips (for the live-bet form).
+export function liveGames({ sport, now = Date.now() } = {}) {
+  return Object.values(db().games)
+    .filter((g) => (!sport || g.sport === sport) && isLiveNow(g, now))
+    .sort((a, b) => a.startsAt - b.startsAt)
+    .map(({ id, sport, away, home, startsAt, source }) => ({ id, sport, away, home, startsAt, source, live: true, liveUntil: liveUntil({ sport, startsAt }) }));
+}
+
 // Upcoming games for the slip form: scheduled, not started, within the next `days` days.
 // Each game also says how many open slips are on it (a count only, never who or what).
 // perSport: keep only each sport's next few games, so a busy sport (soccer, college hoops) can't crowd out the rest.

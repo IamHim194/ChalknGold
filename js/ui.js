@@ -74,7 +74,12 @@
   const day = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const dayYear = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   const startVerb = (sp) => ({ nba: 'Tips off', cbb: 'Tips off', wnba: 'Tips off', nfl: 'Kicks off', cfb: 'Kicks off', soccer: 'Kicks off', mlb: 'First pitch', nhl: 'Puck drops', ufc: 'Fight starts', boxing: 'Fight starts' }[sp] || 'Starts');
+  // Live bets (must match server/src/games.js): minutes after the start a game still takes live slips; team sports only.
+  const LIVE_WINDOW = { nfl: 135, cfb: 150, nba: 105, wnba: 90, cbb: 90, mlb: 120, nhl: 105, soccer: 80 };
+  const LIVE_MAX_FAV = 300;
+  const dur = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : ''); };
   const startText = (slip) => {
+    if (slip.live) return slip.result === 'pending' ? 'Live · in progress' : 'Final';
     if (slip.startsAt <= Date.now()) return slip.result === 'pending' ? 'In progress' : 'Final';
     if (sameDay(slip.startsAt, Date.now())) return startVerb(slip.sport) + ' ' + clock(slip.startsAt);
     return startVerb(slip.sport) + ' ' + new Date(slip.startsAt).toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + clock(slip.startsAt);
@@ -135,5 +140,5 @@
     });
   }
 
-  window.CNG_UI = { esc, I, logo, sport, sportIcon, SPORTS, toDec, toAm, slipDec, slipOdds, money, fmtOdds, short, rel, clock, day, dayYear, startText, startVerb, avatar, userAvatar, modal, closeModal, toast, copy, shrinkImage };
+  window.CNG_UI = { LIVE_WINDOW, LIVE_MAX_FAV, dur, esc, I, logo, sport, sportIcon, SPORTS, toDec, toAm, slipDec, slipOdds, money, fmtOdds, short, rel, clock, day, dayYear, startText, startVerb, avatar, userAvatar, modal, closeModal, toast, copy, shrinkImage };
 })();

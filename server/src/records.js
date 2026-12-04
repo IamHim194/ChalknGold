@@ -25,7 +25,7 @@ export function monthStart(now = Date.now()) {
   return t;
 }
 
-const blank = () => ({ record: { w: 0, l: 0, p: 0 }, month: { w: 0, l: 0, p: 0, units: 0 }, d90: { w: 0, l: 0, p: 0, units: 0 }, all: { units: 0 }, ungraded: 0, last5: [] });
+const blank = () => ({ record: { w: 0, l: 0, p: 0 }, month: { w: 0, l: 0, p: 0, units: 0 }, d90: { w: 0, l: 0, p: 0, units: 0 }, all: { units: 0 }, live: { w: 0, l: 0, p: 0, units: 0 }, ungraded: 0, last5: [] });
 const KEY = { won: 'w', lost: 'l', push: 'p' };
 const round = (n) => Math.round(n * 100) / 100;
 
@@ -41,11 +41,12 @@ export function bettorRecords(now = Date.now()) {
     if (!k) { if (s.startsAt < now - D) r.ungraded++; continue; }
     const u = slipUnits(s);
     r.record[k]++; r.all.units += u;
+    if (s.live) { r.live[k]++; r.live.units += u; } // live bets are also shown on their own (Pregame vs Live)
     if (s.startsAt >= from30) { r.month[k]++; r.month.units += u; }
     if (s.startsAt >= from90) { r.d90[k]++; r.d90.units += u; }
     if (r.last5.length < 5) r.last5.push(s.result);
   }
-  for (const r of Object.values(out)) { r.month.units = round(r.month.units); r.d90.units = round(r.d90.units); r.all.units = round(r.all.units); }
+  for (const r of Object.values(out)) { r.month.units = round(r.month.units); r.d90.units = round(r.d90.units); r.all.units = round(r.all.units); r.live.units = round(r.live.units); }
   return out;
 }
 export const emptyRecord = blank;

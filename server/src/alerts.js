@@ -41,14 +41,15 @@ const odds = (o) => (o > 0 ? '+' + o : String(o).replace('-', '−'));
 export function alertEmail(u, bettor, slips, lockedCount = 0, free = false) {
   const n = slips.length, sports = [...new Set(slips.map((s) => s.sport.toUpperCase()))].join(', ');
   const kind = free ? 'free' : 'new';
-  const subject = n === 1 ? `${bettor} posted a ${kind} ${sports} slip` : `${bettor} posted ${n} ${kind} slips (${sports})`;
+  const liveTag = slips.some((s) => s.live) ? 'LIVE: ' : '';
+  const subject = liveTag + (n === 1 ? `${bettor} posted a ${kind} ${sports} ${slips[0].live ? 'live bet' : 'slip'}` : `${bettor} posted ${n} ${kind} slips (${sports})`);
   const link = `${config.appUrl}/#/u/${encodeURIComponent(bettor)}`;
   const offAll = offLink(u), offOne = offLink(u, bettor);
   const teaserText = lockedCount ? `\n\n${bettor} also posted ${lockedCount} subscriber-only slip${lockedCount > 1 ? 's' : ''}. Subscribe to see ${lockedCount > 1 ? 'them' : 'it'}: ${link}/subscribe` : '';
   const teaserHtml = lockedCount ? `<div style="border:1px dashed #D4AF37;border-radius:12px;padding:12px 16px;margin:0 0 12px;color:#ddd;font-size:14px">🔒 ${esc(bettor)} also posted <b>${lockedCount} subscriber-only slip${lockedCount > 1 ? 's' : ''}</b>. <a href="${esc(link)}/subscribe" style="color:#D4AF37">Subscribe to see ${lockedCount > 1 ? 'them' : 'it'}</a>.</div>` : '';
   const lines = slips.map((s) => {
     const legs = s.legs.map((l) => `  • ${l.pick} (${l.odds.replace('-', '−')})${l.game ? ' · ' + l.game : ''}`).join('\n');
-    return `${s.sport.toUpperCase()} ${s.kind === 'parlay' ? s.legs.length + '-leg parlay ' + odds(s.odds) : 'straight bet'} · $${s.stake} · starts ${when(s.startsAt)}\n${legs}${s.note ? '\n  "' + s.note + '"' : ''}`;
+    return `${s.sport.toUpperCase()} ${s.kind === 'parlay' ? s.legs.length + '-leg parlay ' + odds(s.odds) : 'straight bet'} · $${s.stake} · ${s.live ? 'LIVE bet, game in progress' : 'starts ' + when(s.startsAt)}\n${legs}${s.note ? '\n  "' + s.note + '"' : ''}`;
   });
   const text = `Hi ${u.username},\n\n${bettor} just posted:\n\n${lines.join('\n\n')}${teaserText}\n\nSee it on Chalk & Gold: ${link}\n\n` +
     `Bet responsibly. If gambling stops being fun, call 1-800-GAMBLER.\n\n` +
@@ -56,7 +57,7 @@ export function alertEmail(u, bettor, slips, lockedCount = 0, free = false) {
   const card = (s) => `<div style="border:1px solid #333;border-radius:12px;padding:14px 16px;margin:0 0 12px;background:#111">
 <div style="font-size:12px;letter-spacing:.06em;color:#D4AF37;font-weight:700">${esc(s.sport.toUpperCase())} · ${s.kind === 'parlay' ? esc(s.legs.length + '-LEG PARLAY ' + odds(s.odds)) : 'STRAIGHT'} · $${esc(s.stake)}</div>
 ${s.legs.map((l) => `<div style="margin-top:8px;font-size:16px;color:#fff;font-weight:600">${esc(l.pick)} <span style="color:#aaa;font-weight:400">${esc(l.odds.replace('-', '−'))}</span></div>${l.game ? `<div style="font-size:13px;color:#999">${esc(l.game)}</div>` : ''}`).join('')}
-<div style="margin-top:10px;font-size:13px;color:#bbb">Starts ${esc(when(s.startsAt))}</div>${s.note ? `<div style="margin-top:8px;font-size:14px;color:#ddd;font-style:italic">“${esc(s.note)}”</div>` : ''}</div>`;
+<div style="margin-top:10px;font-size:13px;color:${s.live ? '#F87171;font-weight:700' : '#bbb'}">${s.live ? 'LIVE bet · game in progress, odds move fast' : 'Starts ' + esc(when(s.startsAt))}</div>${s.note ? `<div style="margin-top:8px;font-size:14px;color:#ddd;font-style:italic">“${esc(s.note)}”</div>` : ''}</div>`;
   const html = `<div style="background:#000;padding:24px 12px;font-family:Inter,Arial,sans-serif"><div style="max-width:520px;margin:0 auto;color:#eee">
 <div style="font-family:Georgia,serif;font-size:22px;color:#D4AF37;margin-bottom:16px">Chalk &amp; Gold</div>
 <p style="font-size:16px;margin:0 0 16px">Hi ${esc(u.username)}, <b>${esc(bettor)}</b> just posted ${n === 1 ? 'a new slip' : n + ' new slips'}:</p>
@@ -82,13 +83,14 @@ async function flush(bettor) {
   }
 }
 
-// Called after a slip is saved.
+// Called after a slip is saved. Live bets skip the wait (and send any slips already waiting with them).
 export function queueSlipAlert(slip) {
   const p = pending.get(slip.bettor) || { slipIds: [], first: Date.now() };
   p.slipIds.push(slip.id);
   clearTimeout(p.timer);
   // Never hold the first slip more than 10 minutes, even if the bettor keeps posting.
-  p.timer = setTimeout(() => flush(slip.bettor), Math.max(0, Math.min(DELAY(), p.first + 10 * 60e3 - Date.now())));
+  // Live bets go out right away: live odds move fast.
+  p.timer = setTimeout(() => flush(slip.bettor), slip.live ? 0 : Math.max(0, Math.min(DELAY(), p.first + 10 * 60e3 - Date.now())));
   p.timer.unref?.();
   pending.set(slip.bettor, p);
 }

@@ -144,7 +144,14 @@
     },
     slip(id) { return S.allSlips().find((x) => x.id === id) || null; },
     // Demo schedule: a few made-up games per sport over the next few days (the live site uses the real schedule).
-    games(sport, days, limit) {
+    games(sport, days, limit, perSport, live) {
+      // Demo live games: two made-up games already under way (only for sports that take live bets).
+      if (live) {
+        const LT = { nba: ['Nets', 'Magic', 'Bulls', 'Hawks'], nfl: ['Ravens', 'Steelers', 'Packers', 'Vikings'], nhl: ['Kings', 'Ducks', 'Stars', 'Wild'], mlb: ['Cubs', 'Giants', 'Astros', 'Braves'], cfb: ['Texas', 'Oregon', 'LSU', 'Clemson'], cbb: ['Gonzaga', 'Baylor', 'UCLA', 'Purdue'], wnba: ['Lynx', 'Storm', 'Sun', 'Wings'], soccer: ['Real Madrid', 'Barcelona', 'Liverpool', 'PSG'] }[sport];
+        if (!LT || !window.CNG_UI.LIVE_WINDOW[sport]) return Promise.resolve([]);
+        const now = Date.now();
+        return Promise.resolve([0, 1].map((i) => { const startsAt = Math.floor((now - (25 + i * 30) * 60e3) / 60e3) * 60e3; return { id: 'demo-live-' + sport + '-' + i, sport, away: LT[i * 2], home: LT[i * 2 + 1], startsAt, live: true, liveUntil: startsAt + window.CNG_UI.LIVE_WINDOW[sport] * 60e3 }; }));
+      }
       if (!sport) return Promise.all(['nba', 'nfl', 'nhl', 'cbb'].map((x) => S.games(x))).then((ls) => [].concat.apply([], ls).filter((g) => g.startsAt < Date.now() + (days || 14) * 864e5).sort((a, b) => a.startsAt - b.startsAt).slice(0, limit || 500));
       const T = { nba: ['Knicks', 'Celtics', 'Lakers', 'Suns', 'Heat', 'Bucks'], nfl: ['Bills', 'Chiefs', 'Eagles', 'Cowboys', 'Lions', '49ers'], nhl: ['Rangers', 'Bruins', 'Oilers', 'Leafs'], mlb: ['Yankees', 'Red Sox', 'Dodgers', 'Mets'], cfb: ['Georgia', 'Alabama', 'Ohio State', 'Michigan'], cbb: ['Duke', 'UNC', 'Kansas', 'Kentucky'], wnba: ['Liberty', 'Aces', 'Fever', 'Sky'], soccer: ['Arsenal', 'Chelsea', 'Inter Miami', 'LAFC'], ufc: ['Silva', 'Jones', 'Adesanya', 'Pereira'], boxing: ['Canelo', 'Crawford', 'Inoue', 'Fury'] }[sport];
       if (!T) return Promise.resolve([]);

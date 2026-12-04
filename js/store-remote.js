@@ -85,7 +85,7 @@
         .sort((a, b) => b.postedAt - a.postedAt);
     },
     slip(id) { return S.allSlips().find((x) => x.id === id) || null; },
-    games(sport, days, limit, perSport) { return api('/api/games?sport=' + encodeURIComponent(sport || '') + (days ? '&days=' + days : '') + (limit ? '&limit=' + limit : '') + (perSport ? '&perSport=' + perSport : '')).then((r) => r.games || []); },
+    games(sport, days, limit, perSport, live) { return api('/api/games?sport=' + encodeURIComponent(sport || '') + (days ? '&days=' + days : '') + (limit ? '&limit=' + limit : '') + (perSport ? '&perSport=' + perSport : '') + (live ? '&live=1' : '')).then((r) => r.games || []); },
     addSlip(slip) {
       slip.id = 'tmp' + Date.now().toString(36); slip.pending = true;
       mem.slips.unshift(slip);

@@ -16,7 +16,7 @@ import { bettorRecords, emptyRecord } from '../records.js';
 import { bookForUrl } from '../books.js';
 import { foundingLeft, FOUNDING_LIMIT, setFounding } from '../founding.js';
 import { slipDecimal } from '../records.js';
-import { upcomingGames, saveGame, importCsv, syncGames, syncState, gameLabel } from '../games.js';
+import { upcomingGames, saveGame, importCsv, syncGames, syncState, gameLabel, liveGames, isLiveNow, LIVE_WINDOW, LIVE_MAX_FAV } from '../games.js';
 // Combined American odds for the slip, worked out from the legs (never trusted from the browser).
 const combinedOdds = (legs) => { const d = slipDecimal({ legs }); if (!(d > 1)) return ''; const a = d >= 2 ? Math.round((d - 1) * 100) : Math.round(-100 / (d - 1)); return (a > 0 ? '+' : '') + a; };
 
@@ -51,7 +51,7 @@ function publicSlip(s, viewer, counts) {
   if (canSee(viewer, s)) return { ...s, tailing };
   // Locked: show that a slip exists (sport, odds, start time, number of picks) but not the picks themselves.
   const { id, bettor, sport, kind, odds, stake, startsAt, postedAt, visibility, result } = s;
-  return { id, bettor, sport, kind, odds, stake, startsAt, postedAt, visibility, result, tailing, locked: true, timeVerified: !!s.timeVerified, legs: s.legs.map(() => ({})), note: '', photo: '', linked: !!s.shareUrl, book: s.shareUrl ? s.book : '' };
+  return { id, bettor, sport, kind, odds, stake, startsAt, postedAt, visibility, result, live: !!s.live, tailing, locked: true, timeVerified: !!s.timeVerified, legs: s.legs.map(() => ({})), note: '', photo: '', linked: !!s.shareUrl, book: s.shareUrl ? s.book : '' };
 }
 
 function liveBettors() {
@@ -119,6 +119,7 @@ content.get('/games', (req, res) => {
   const days = Math.min(14, Math.max(1, Number(req.query.days) || 14));
   const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 500));
   const perSport = Math.min(50, Math.max(0, Number(req.query.perSport) || 0));
+  if (req.query.live === '1') return res.json({ games: liveGames({ sport }) });
   res.json({ games: upcomingGames({ sport, days, limit, perSport }) });
 });
 content.get('/admin/games', requireAdmin, (req, res) => {
@@ -147,7 +148,22 @@ content.post('/slips', big, requireUser, (req, res) => {
   // Picks tied to a game on our schedule take the start time from the schedule. Picks on games we don't list
   // use the time the bettor entered. The slip locks when its earliest game starts.
   const times = [];
-  for (const l of legs) {
+  const live = b.live === true;
+  if (live) {
+    // Live bet: every pick is on a game in progress, posted before its live window closes, with a screenshot as proof.
+    if (!LIVE_WINDOW[b.sport]) return bad(res, 'Live bets are only for team sports (NFL, college football, NBA, WNBA, college basketball, MLB, NHL and soccer).');
+    if (!legs.length || legs.some((l) => !l.gameId)) return bad(res, 'For a live bet, choose the game for every pick from the list of games in progress.');
+    for (const l of legs) {
+      const g = db().games[l.gameId];
+      if (!g || g.status !== 'scheduled' || g.sport !== b.sport) return bad(res, 'One of the games you picked isn’t on the schedule. Pick it again.');
+      if (g.startsAt > Date.now()) return bad(res, `${gameLabel(g)} hasn’t started yet. Post it as a regular slip instead.`);
+      if (!isLiveNow(g)) return bad(res, `Live betting on ${gameLabel(g)} is closed. Live bets have to be posted in the first part of the game so the record stays honest.`);
+      if (/^-\d+$/.test(l.odds) && Math.abs(+l.odds) > LIVE_MAX_FAV) return bad(res, `Live picks can’t be shorter than −${LIVE_MAX_FAV}.`);
+      l.game = gameLabel(g); l.live = true; times.push(g.startsAt);
+    }
+    if (!(typeof b.photo === 'string' && PHOTO_RE.test(b.photo) && b.photo.length < 900000)) return bad(res, 'Live bets need a screenshot of your bet slip from the sportsbook, showing the time and odds you got.');
+  }
+  for (const l of live ? [] : legs) {
     if (!l.gameId) { delete l.gameId; continue; }
     const g = db().games[l.gameId];
     if (!g || g.status !== 'scheduled') return bad(res, 'One of the games you picked isn’t on the schedule anymore (it may be postponed). Pick it again.');
@@ -162,7 +178,7 @@ content.post('/slips', big, requireUser, (req, res) => {
   if (!legs.length || legs.some((l) => !l.pick)) return bad(res, 'Every pick needs a name.');
   if (legs.some((l) => !/^[+-]?\d{3,5}$/.test(l.odds) || Math.abs(+l.odds) < 100)) return bad(res, 'Odds should look like −110 or +150.');
   if (!(stake > 0) || stake > 100000) return bad(res, 'Enter the stake in dollars.');
-  if (!(startsAt > Date.now())) return bad(res, !timeVerified && !(Number(b.startsAt) > 0) ? 'Pick the game from the list, or enter when it starts.' : 'This game has already started. Slips must be posted before the game so the record stays honest.');
+  if (!live && !(startsAt > Date.now())) return bad(res, !timeVerified && !(Number(b.startsAt) > 0) ? 'Pick the game from the list, or enter when it starts.' : 'This game has already started. Slips must be posted before the game so the record stays honest.');
   if (!SPORTS.includes(b.sport)) return bad(res, 'Choose a sport.');
   if (visibility === 'subs' && u.verify !== 'verified') return bad(res, 'Verify your ID before posting subscriber slips.', 403);
   const note = String(b.note || '').trim().slice(0, 500);
@@ -176,7 +192,7 @@ content.post('/slips', big, requireUser, (req, res) => {
   }
   const shareUrl = shared ? shared.url : '';
   const slip = { id: newId('s'), bettor: u.username, sport: b.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs, odds: combinedOdds(legs),
-    stake, startsAt, postedAt: Date.now(), visibility, note, photo, shareUrl, book: shared ? shared.book.id : '', timeVerified, result: 'pending' };
+    stake, startsAt, postedAt: Date.now(), visibility, note, photo, shareUrl, book: shared ? shared.book.id : '', timeVerified, result: 'pending', ...(live ? { live: true } : {}) };
   put('slips', slip.id, slip);
   queueSlipAlert(slip);
   res.json({ slip: publicSlip(slip, u, reactCounts(u)) });

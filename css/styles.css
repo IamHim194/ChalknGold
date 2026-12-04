@@ -140,6 +140,18 @@ h1.title { margin: 0; font-family: var(--display); font-size: 32px; font-weight:
 .badge.push { background: var(--push-bg); color: var(--push); }
 .badge.pending { border: 1px solid var(--gold); color: var(--gold); }
 .badge.outline { border: 1px solid var(--gold-dim); color: var(--ink-2); }
+/* Live bets */
+.badge.live { background: var(--lost-bg); color: var(--lost); display: inline-flex; align-items: center; gap: 6px; letter-spacing: .06em; }
+.lv-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--lost); box-shadow: 0 0 0 0 rgba(248,113,113,.6); animation: live-pulse 1.6s infinite; vertical-align: middle; margin-right: 2px; }
+@keyframes live-pulse { 70% { box-shadow: 0 0 0 7px rgba(248,113,113,0); } 100% { box-shadow: 0 0 0 0 rgba(248,113,113,0); } }
+@media (prefers-reduced-motion: reduce) { .lv-dot { animation: none; } }
+.live-tag { margin-left: 6px; padding: 1px 7px; border-radius: 6px; background: var(--lost-bg); color: var(--lost); font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+.post-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 420px) { .post-mode { grid-template-columns: 1fr; } }
+.banner.live-rules { border-color: rgba(248,113,113,.45); font-size: 14px; line-height: 1.5; }
+.upload.need { border-color: rgba(248,113,113,.6); }
+.rec-split { display: flex; justify-content: center; gap: 18px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.rec-split b { color: var(--ink); font-weight: 700; }
 .card-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .link-btn { background: none; border: none; color: var(--muted); font-size: 13px; font-weight: 600; padding: 10px 4px; min-height: 40px; }
 .link-btn:hover { color: var(--ink); }
