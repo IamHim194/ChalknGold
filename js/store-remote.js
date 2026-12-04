@@ -15,7 +15,7 @@
 
   function apply(d) {
     mem.me = d.me || null;
-    mem.foundingLeft = d.foundingLeft || 0; mem.foundingLimit = d.foundingLimit || 25;
+    mem.testMode = !!d.testMode; mem.foundingLeft = d.foundingLeft || 0; mem.foundingLimit = d.foundingLimit || 25;
     mem.bettors = d.bettors || [];
     mem.slips = d.slips || [];
     mem.subs = d.subs || {};
@@ -67,6 +67,7 @@
     async resetPassword(token, password) { const r = await api('/api/auth/reset', { token, password }); mem.me = r.me; await refresh(true); return r.me; },
 
     // ---------- bettors ----------
+    testMode: () => !!mem.testMode,
     foundingLeft: () => mem.foundingLeft || 0,
     foundingLimit: () => mem.foundingLimit || 25,
     bettors: () => mem.bettors,

@@ -3,6 +3,7 @@
 // leave the server for someone who hasn't paid.
 import { queueSlipAlert } from '../alerts.js';
 import { Router } from 'express';
+import { config } from '../config.js';
 import express from 'express';
 import { db, save, put, del, newId } from '../db.js';
 import { requireUser, requireAdmin, currentUser, endAllSessions, endSession } from '../auth.js';
@@ -103,7 +104,7 @@ content.get('/bootstrap', (req, res) => {
     const base = `pin:${h}:${p.at}`;
     pins[h] = { text: member(u, h) ? p.text : '', at: p.at, reacts: { fire: counts[base + ':fire'] || 0, money: counts[base + ':money'] || 0, tail: counts[base + ':tail'] || 0 } };
   }
-  const out = { foundingLeft: foundingLeft(), foundingLimit: FOUNDING_LIMIT, me: publicMe(u), bettors, slips, subs: mySubs(u), notices: db().notices, pins, pinEmojis: db().pinEmojis,
+  const out = { testMode: isAdmin(u) && /_test_/.test(config.stripeKey), foundingLeft: foundingLeft(), foundingLimit: FOUNDING_LIMIT, me: publicMe(u), bettors, slips, subs: mySubs(u), notices: db().notices, pins, pinEmojis: db().pinEmojis,
     myReacts: u ? Object.fromEntries(Object.values(db().reacts).filter((r) => r.username === u.username).map((r) => [r.key, true])) : {} };
   if (isAdmin(u)) {
     out.reports = Object.values(db().reports).sort((a, b) => b.at - a.at).slice(0, 300);
@@ -331,6 +332,9 @@ content.post('/admin/verify', requireAdmin, (req, res) => {
   const u = db().users[req.body?.username];
   if (!u) return bad(res, 'User not found.', 404);
   const v = req.body?.v === 'verified' ? 'verified' : 'none';
+  // With real payments on, only IDs that went through the ID check can be approved. In test mode an admin can
+  // mark any account verified, so test subscriptions work before the ID partner is connected.
+  if (v === 'verified' && u.verify !== 'pending' && !/_test_/.test(config.stripeKey)) return bad(res, 'Only accounts that sent their ID can be approved.');
   u.verify = v; u.idVerified = v === 'verified';
   if (v === 'verified') u.verifiedAt = Date.now();
   save();

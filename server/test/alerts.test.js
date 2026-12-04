@@ -135,3 +135,15 @@ test('free-pick alerts: non-subscribers who tap the bell get free slips only, wi
   const off = await call('/api/me/notify', { j: fol, body: { handle: 'SharpSam', on: false } });
   assert.deepEqual(off.json.me.notifyFree, []);
 });
+
+test('admin can mark a fan verified in test mode (for test subscriptions)', async () => {
+  const boss = {};
+  await signup(boss, 'BossLady'); db().users.BossLady.role = 'admin'; save();
+  await call('/api/auth/login', { j: boss, body: { name: 'BossLady', password: 'goodpass123' } });
+  const boot = await call('/api/bootstrap', { j: boss });
+  assert.equal(boot.json.testMode, true);
+  assert.equal((await call('/api/admin/verify', { j: boss, body: { username: 'Watcher', v: 'verified' } })).status, 200);
+  assert.equal(db().users.Watcher.idVerified, true);
+  const fanBoot = await call('/api/bootstrap', { j: fan });
+  assert.equal(fanBoot.json.testMode, false); // only admins are told
+});
