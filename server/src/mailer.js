@@ -15,20 +15,20 @@ export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 const RESEND_KEY = process.env.RESEND_API_KEY;
 export const mailMode = () => (RESEND_KEY ? 'resend' : transport ? 'smtp' : 'outbox');
 
-async function sendResend({ to, subject, text, html }) {
+async function sendResend({ to, subject, text, html, headers }) {
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${RESEND_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: FROM, to: [to], subject, text, html }),
+    body: JSON.stringify({ from: FROM, to: [to], subject, text, html, ...(headers ? { headers } : {}) }),
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`Resend said ${r.status}: ${data.message || data.name || 'unknown error'}`);
   return { id: data.id };
 }
 
-export async function sendMail({ to, subject, text, html }) {
-  if (RESEND_KEY) return sendResend({ to, subject, text, html });
-  if (transport) return transport.sendMail({ from: FROM, to, subject, text, html });
+export async function sendMail({ to, subject, text, html, headers }) {
+  if (RESEND_KEY) return sendResend({ to, subject, text, html, headers });
+  if (transport) return transport.sendMail({ from: FROM, to, subject, text, html, headers });
   const dir = new URL('../data/', import.meta.url); if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   const box = existsSync(OUTBOX) ? JSON.parse(readFileSync(OUTBOX, 'utf8')) : [];
   box.push({ to, subject, text, at: Date.now() }); writeFileSync(OUTBOX, JSON.stringify(box, null, 2));

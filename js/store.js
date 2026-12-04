@@ -237,6 +237,7 @@
 
     // ---------- reports & admin ----------
     report(r) { const s = load(); const u = S.user(); s.reports.push(Object.assign({ id: 'r' + Date.now().toString(36), by: u ? u.username : 'guest', at: Date.now(), status: 'open' }, r)); save(); },
+    resendConfirm() { return Promise.resolve({ ok: true }); },
     updateUser(username, patch) { const u = S.findUser(username); if (u) { Object.assign(u, patch); save(); } },
     setVerify(username, v) { const u = S.findUser(username); if (u) { u.verify = v; save(); } },
     strike(username) {

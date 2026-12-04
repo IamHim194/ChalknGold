@@ -166,7 +166,7 @@
         return;
       }
       Object.assign(u, patch);
-      const send = {}; ['books', 'state', 'lastLoc'].forEach((k) => { if (k in patch) send[k] = patch[k]; });
+      const send = {}; ['books', 'state', 'lastLoc', 'alertsOff', 'alertMute'].forEach((k) => { if (k in patch) send[k] = patch[k]; });
       if (Object.keys(send).length) api('/api/me', send).then((r) => { mem.me = r.me; }).catch((e) => { fail(e); refresh(); });
     },
     setVerify(username, v) { const u = S.findUser(username); if (u) u.verify = v; after(api('/api/admin/verify', { username, v })); },
@@ -176,6 +176,7 @@
       if (r && action === 'remove') { if (r.kind === 'slip') mem.removed[r.target] = true; else mem.removed['msg:' + r.target] = true; }
       after(api('/api/admin/reports/' + encodeURIComponent(id), { action }).then((x) => { if (x.result) emit('cng:toast', '@' + (r && (r.user || r.handle)) + ': ' + x.result); }));
     },
+    resendConfirm() { return api('/api/auth/resend-confirm', {}); },
     markSeen() { mem.seenAt = Date.now(); api('/api/me/seen', {}).catch(() => {}); },
     async becomeBettor() { const r = await api('/api/me/become-bettor', { terms: true }); mem.me = r.me; await refresh(true); }
   };

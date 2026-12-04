@@ -470,6 +470,24 @@
       '<p class="fine">Before paying, we check which state your device is in so that state’s age rule applies. Demo: no card is charged. In the live site, payment is handled securely by [Payment Provider] and Chalk &amp; Gold never sees your card. For entertainment only, not betting advice. ' + AGE_LINE + '</p></section></div></div>');
   }
 
+  // New-slip email alerts: one switch for all, plus a per-bettor switch on each subscription card.
+  function alertSwitch(on, act, h, label) {
+    return '<button type="button" class="switch" role="switch" aria-checked="' + on + '" aria-label="' + esc(label) + '" data-act="' + act + '"' + (h ? ' data-h="' + esc(h) + '"' : '') + '><span class="switch-knob"></span></button>';
+  }
+  function alertPanel(u) {
+    const on = !u.alertsOff;
+    const unconfirmed = API.on() && u.emailVerified === false;
+    return '<section class="panel alert-panel"><div class="alert-row"><div><div style="font-weight:700">Email me when they post</div><div class="muted" style="font-size:13px">' +
+      (on ? 'You get an email at ' + esc(u.email || 'your email') + ' when a bettor you subscribe to posts a slip. Slips posted close together come in one email.' : 'New-slip emails are off.') + '</div></div>' +
+      alertSwitch(on, 'alerts-all', '', 'Email me when bettors I subscribe to post') + '</div>' +
+      (on && unconfirmed ? '<div class="banner" style="font-size:13px">Confirm your email first. Alerts only go to confirmed addresses. <button class="btn btn-line btn-sm" data-act="resend-confirm">Send the link again</button></div>' : '') + '</section>';
+  }
+  function alertRow(u, h) {
+    if (u.alertsOff) return '';
+    const on = (u.alertMute || []).indexOf(h) < 0;
+    return '<div class="alert-row small"><span style="font-size:14px;color:var(--ink-2)">Email me when ' + esc(h) + ' posts</span>' + alertSwitch(on, 'alerts-one', h, 'Email me when ' + h + ' posts') + '</div>';
+  }
+
   function viewSubscriptions() {
     const u = me();
     if (!u) return shell('subs', needLogin('#/subscriptions'));
@@ -483,6 +501,7 @@
       const expired = !active && rec.renews <= Date.now();
       const notice = active && rec.newPrice ? '<div class="banner" style="font-size:13px">' + esc(h) + (rec.newPriceDrop ? ' lowered their price to ' : ' changed their price to ') + U.money(rec.newPrice) + '/month starting ' + U.day(rec.newPriceFrom) + '.' + (S.state.priceNotices[h] && S.state.priceNotices[h].message ? ' “' + esc(S.state.priceNotices[h].message) + '”' : '') + '</div>' : '';
       return '<article class="card" style="padding:20px;gap:16px"><div class="card-head">' + U.avatar(b, 52) + '<div class="who"><div style="font-weight:700;font-size:18px">' + esc(b.handle) + '</div><div class="muted" style="font-size:13px">' + b.sports.map((s) => esc(U.sport(s).label)).join(' · ') + ' · ' + r.rate + '% win rate</div></div><div style="text-align:right"><div class="display gold" style="font-weight:700;font-size:20px">' + U.money(rec.price) + '</div><div class="muted" style="font-size:12px">/month</div></div></div>' + notice +
+        (active || !expired ? alertRow(u, h) : '') +
         (active ? '<div style="color:var(--ink-2);font-size:14px">Renews ' + U.day(rec.renews) + '</div><div style="display:flex;gap:8px"><a class="btn btn-line btn-sm" style="flex:1" href="#/u/' + esc(h) + '">View slips</a><button class="btn btn-quiet btn-sm" style="flex:1" data-act="ask-cancel" data-h="' + esc(h) + '">Unsubscribe</button></div>'
           : '<div style="color:var(--lost);font-size:14px;font-weight:600">' + (expired ? 'Ended ' + U.day(rec.renews) : 'Canceled · access until ' + U.day(rec.renews)) + '</div><button class="btn btn-gold btn-sm" data-act="resub" data-h="' + esc(h) + '">Resubscribe</button>') + '</article>';
     }).join('');
@@ -495,7 +514,9 @@
         '<div class="stats"><div><div class="stat-n">' + fakeSubs.toLocaleString() + '</div><div class="stat-l">Subscribers</div></div><div><div class="stat-n">' + U.money(b.price) + '</div><div class="stat-l">Price / month</div></div><div><div class="stat-n">' + U.money(gross * 0.8) + '</div><div class="stat-l">You keep / month</div></div></div>' +
         '<p class="muted" style="margin:0;font-size:13px">You keep 80% of each subscription. Payouts go to your bank automatically once real payments are on' + (u.verify !== 'verified' ? '; <a href="#/verify">verify your ID</a> first' : '') + '.</p></section>';
     }
+    const anyAccess = handles.some((h) => subs[h].status === 'active' || subs[h].renews > Date.now());
     return shell('subs', '<div class="page narrow r">' + creator + '<div class="page-head"><div><h1 class="title">Subscriptions</h1><div class="subtitle">' + n + ' active · ' + U.money(total) + '/month</div></div><div style="display:flex;gap:8px;flex-wrap:wrap">' + (API.on() && u.role !== 'bettor' ? '<button class="btn btn-line btn-sm" data-act="portal">Manage billing</button>' : '') + '<a class="btn btn-line btn-sm" href="#/discover">Find more bettors</a></div></div>' +
+      (anyAccess ? alertPanel(u) : '') +
       (handles.length ? '<div class="grid-cards">' + cards + '</div>' : '<div class="panel empty"><p style="margin:0">You’re not subscribed to anyone yet.</p><a class="btn btn-gold" href="#/discover">Discover bettors</a></div>') + '</div>');
   }
 
@@ -1242,6 +1263,9 @@
       U.toast((el.dataset.mode === 'resub' ? 'Resubscribed to ' : 'Subscribed to ') + h);
       if (el.dataset.mode === 'resub') rerender(); else render();
     },
+    'alerts-all': () => { const u = me(); const off = !u.alertsOff; S.updateUser(u.username, { alertsOff: off }); U.toast(off ? 'New-slip emails are off.' : 'New-slip emails are on.'); rerender(); },
+    'alerts-one': (el) => { const u = me(), h = el.dataset.h; const m = (u.alertMute || []).slice(); const i = m.indexOf(h); if (i >= 0) m.splice(i, 1); else m.push(h); S.updateUser(u.username, { alertMute: m }); U.toast(i >= 0 ? 'You’ll get an email when ' + h + ' posts.' : 'No more emails about ' + h + '.'); rerender(); },
+    'resend-confirm': () => { S.resendConfirm().then(() => U.toast('Sent. Check your inbox.')).catch(() => U.toast('Couldn’t send it. Try again in a minute.')); },
     'ask-cancel': (el) => { const h = el.dataset.h; const rec = S.mySubs()[h]; U.modal('<h2>Unsubscribe from ' + esc(h) + '?</h2><p>You won’t be charged again. You’ll still see ' + esc(h) + '’s slips until ' + U.day(rec.renews) + '.</p><div class="modal-actions"><button class="btn btn-danger" data-act="cancel-yes" data-h="' + esc(h) + '">Unsubscribe</button><button class="btn btn-gold" data-act="close-modal">Keep subscription</button></div>', { label: 'Confirm unsubscribe' }); },
     'cancel-yes': (el) => { S.cancel(el.dataset.h); U.closeModal(); U.toast('Subscription canceled'); rerender(); },
     resub: (el) => { if (me().verify !== 'verified') { go('#/verify?next=' + encodeURIComponent('#/subscriptions')); return; } if (overLimit(el.dataset.h)) return; locIntro(el.dataset.h, 'resub'); },
@@ -1456,6 +1480,8 @@
   window.addEventListener('cng:error', (e) => U.toast(e.detail));
   window.addEventListener('cng:toast', (e) => U.toast(e.detail));
   if (/[?&]email=confirmed/.test(location.hash)) setTimeout(() => U.toast('Email confirmed. Thanks!'), 300);
+  { const m = location.hash.match(/[?&]alerts=(\w+)(?:&b=([^&]+))?/);
+    if (m) setTimeout(() => U.toast(m[1] === 'off' ? 'New-slip emails are off. Turn them back on here anytime.' : m[1] === 'muted' ? 'No more emails about ' + decodeURIComponent(m[2] || 'that bettor') + '.' : 'That link didn’t work. You can change emails here after logging in.'), 300); }
   if (/[?&]email=expired/.test(location.hash)) setTimeout(() => U.toast('That link expired. Log in and we’ll send a new one.'), 300);
   window.addEventListener('hashchange', render);
   S.seedAccounts().then(render);

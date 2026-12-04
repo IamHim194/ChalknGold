@@ -6,6 +6,7 @@ import { db, save, put, del, findUser } from '../db.js';
 import { hashPassword, checkPasswordHash, startSession, endSession, endAllSessions, requireUser, currentUser, makeToken, useToken, peekToken } from '../auth.js';
 import { checkUsername, checkPassword, ageFrom, stateByCode, minAge } from '../moderation.js';
 import { sendMail } from '../mailer.js';
+import { checkKey } from '../alerts.js';
 
 export const accounts = Router();
 const TERMS_VERSION = '2026-12-02';
@@ -15,7 +16,7 @@ const EMAIL_RE = /^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$/;
 export function publicMe(u) {
   if (!u) return null;
   const { username, email, role, birthday, state, verify, emailVerified, strikes, created, termsVersion, rg, books, lastLoc, idState, verifiedAt, seenAt } = u;
-  return { username, email, role, birthday, state, verify: verify || 'none', emailVerified: !!emailVerified, strikes: strikes || 0, banned: false, created, termsVersion, rg: rg || {}, books: books || [], lastLoc, idState, verifiedAt, seenAt };
+  return { alertsOff: !!u.alertsOff, alertMute: u.alertMute || [], username, email, role, birthday, state, verify: verify || 'none', emailVerified: !!emailVerified, strikes: strikes || 0, banned: false, created, termsVersion, rg: rg || {}, books: books || [], lastLoc, idState, verifiedAt, seenAt };
 }
 
 // Break / self-exclusion message (same wording as the site).
@@ -140,6 +141,8 @@ accounts.post('/me', requireUser, (req, res) => {
     if (!stateByCode(b.state)) return res.status(400).json({ error: 'Choose a state.' });
     u.state = b.state;
   }
+  if (b.alertsOff !== undefined) u.alertsOff = !!b.alertsOff;
+  if (Array.isArray(b.alertMute)) u.alertMute = [...new Set(b.alertMute.filter((h) => typeof h === 'string' && db().users[h]))].slice(0, 500);
   if (b.lastLoc && stateByCode(b.lastLoc.code)) {
     // Reported by the browser. Checkout also needs the location vendor's check before launch (see README).
     u.lastLoc = { code: b.lastLoc.code, at: Date.now(), how: String(b.lastLoc.how || '').slice(0, 20) };
@@ -165,6 +168,22 @@ accounts.post('/me/become-bettor', requireUser, (req, res) => {
   save();
   res.json({ me: publicMe(u) });
 });
+
+// Turn-off link in alert emails: works without logging in. GET from the email link; POST is the one-click
+// unsubscribe Gmail and Apple Mail send from their own button (List-Unsubscribe-Post).
+function alertsOff(req) {
+  const u = db().users[String(req.query.u || '')];
+  if (!checkKey(u, req.query.k)) return null;
+  const b = String(req.query.b || '');
+  if (b && db().users[b]) u.alertMute = [...new Set([...(u.alertMute || []), b])];
+  else u.alertsOff = true;
+  save(); return { u, b };
+}
+accounts.get('/alerts/off', (req, res) => {
+  const r = alertsOff(req);
+  res.redirect(303, `${config.appUrl}/#/subscriptions?alerts=${r ? (r.b ? 'muted&b=' + encodeURIComponent(r.b) : 'off') : 'bad'}`);
+});
+accounts.post('/alerts/off', (req, res) => { const r = alertsOff(req); res.status(r ? 200 : 400).json({ ok: !!r }); });
 
 // ID check. Until the verification partner (Persona) is connected, production refuses instead of trusting typed-in details.
 accounts.post('/me/verify', requireUser, (req, res) => {

@@ -1,6 +1,7 @@
 // Everything people post and see: bettor profiles, slips, chat rooms, pinned messages, reactions, reports,
 // responsible-gaming tools and admin actions. The server decides who may see what: subscriber-only picks never
 // leave the server for someone who hasn't paid.
+import { queueSlipAlert } from '../alerts.js';
 import { Router } from 'express';
 import express from 'express';
 import { db, save, put, del, newId } from '../db.js';
@@ -176,6 +177,7 @@ content.post('/slips', big, requireUser, (req, res) => {
   const slip = { id: newId('s'), bettor: u.username, sport: b.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs, odds: combinedOdds(legs),
     stake, startsAt, postedAt: Date.now(), visibility, note, photo, shareUrl, book: shared ? shared.book.id : '', timeVerified, result: 'pending' };
   put('slips', slip.id, slip);
+  queueSlipAlert(slip);
   res.json({ slip: publicSlip(slip, u, reactCounts(u)) });
 });
 
