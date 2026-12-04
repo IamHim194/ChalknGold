@@ -21,11 +21,18 @@ const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 60);
 export const syncState = { at: 0, ok: null, added: 0, updated: 0, error: '', remaining: null, lastCost: null, slowed: false };
 
 // Upcoming games for the slip form: scheduled, not started, within the next `days` days.
-export function upcomingGames({ sport, days = 14, now = Date.now() } = {}) {
+// Each game also says how many open slips are on it (a count only, never who or what).
+export function upcomingGames({ sport, days = 14, limit = 500, now = Date.now() } = {}) {
+  const onGame = {};
+  for (const sl of Object.values(db().slips)) {
+    if (sl.removed || sl.result !== 'pending') continue;
+    for (const id of new Set((sl.legs || []).map((l) => l.gameId).filter(Boolean))) onGame[id] = (onGame[id] || 0) + 1;
+  }
   return Object.values(db().games)
     .filter((g) => g.status === 'scheduled' && g.startsAt > now && g.startsAt < now + days * D && (!sport || g.sport === sport))
     .sort((a, b) => a.startsAt - b.startsAt)
-    .map(({ id, sport, away, home, startsAt, source }) => ({ id, sport, away, home, startsAt, source }));
+    .slice(0, limit)
+    .map(({ id, sport, away, home, startsAt, source }) => ({ id, sport, away, home, startsAt, source, slips: onGame[id] || 0 }));
 }
 
 // Adds or edits a game by hand (admin). Admin-edited games are locked against the automatic sync.

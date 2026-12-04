@@ -141,7 +141,8 @@
     },
     slip(id) { return S.allSlips().find((x) => x.id === id) || null; },
     // Demo schedule: a few made-up games per sport over the next few days (the live site uses the real schedule).
-    games(sport) {
+    games(sport, days, limit) {
+      if (!sport) return Promise.all(['nba', 'nfl', 'nhl', 'cbb'].map((x) => S.games(x))).then((ls) => [].concat.apply([], ls).filter((g) => g.startsAt < Date.now() + (days || 14) * 864e5).sort((a, b) => a.startsAt - b.startsAt).slice(0, limit || 500));
       const T = { nba: ['Knicks', 'Celtics', 'Lakers', 'Suns', 'Heat', 'Bucks'], nfl: ['Bills', 'Chiefs', 'Eagles', 'Cowboys', 'Lions', '49ers'], nhl: ['Rangers', 'Bruins', 'Oilers', 'Leafs'], mlb: ['Yankees', 'Red Sox', 'Dodgers', 'Mets'], cfb: ['Georgia', 'Alabama', 'Ohio State', 'Michigan'], cbb: ['Duke', 'UNC', 'Kansas', 'Kentucky'], wnba: ['Liberty', 'Aces', 'Fever', 'Sky'], soccer: ['Arsenal', 'Chelsea', 'Inter Miami', 'LAFC'], ufc: ['Silva', 'Jones', 'Adesanya', 'Pereira'], boxing: ['Canelo', 'Crawford', 'Inoue', 'Fury'] }[sport];
       if (!T) return Promise.resolve([]);
       const base = new Date(); base.setHours(19, 30, 0, 0); if (base.getTime() < Date.now() + 3600e3) base.setDate(base.getDate() + 1);

@@ -453,3 +453,14 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .leg-block + .leg-block { padding-top: 10px; border-top: 1px dashed var(--line-dark); }
 .leg-game { display: block; font-family: Inter, system-ui, sans-serif; font-size: 12px; color: var(--muted); margin-top: 2px; }
 .leg-when { font-size: 13px; color: var(--gold); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+/* Home: upcoming games strip */
+.games-strip { margin: 14px 0 6px; }
+.gs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: 12px; }
+.gs-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; scrollbar-width: thin; }
+.gs-card { flex: 0 0 196px; scroll-snap-align: start; display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 12px 14px; border-radius: 14px;
+  background: var(--panel); border: 1px solid var(--line-dark); color: var(--ink); font: inherit; cursor: pointer; transition: border-color .15s, transform .15s; }
+.gs-card:hover, .gs-card:focus-visible { border-color: var(--gold); transform: translateY(-1px); }
+.gs-top { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; letter-spacing: .5px; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
+.gs-when { margin-left: auto; color: var(--gold); text-transform: none; letter-spacing: 0; }
+.gs-team { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gs-foot { margin-top: 6px; font-size: 12px; color: var(--muted); }

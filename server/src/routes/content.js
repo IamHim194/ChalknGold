@@ -113,7 +113,9 @@ content.get('/bootstrap', (req, res) => {
 // ---------- games (our schedule) ----------
 content.get('/games', (req, res) => {
   const sport = typeof req.query.sport === 'string' ? req.query.sport : '';
-  res.json({ games: upcomingGames({ sport }) });
+  const days = Math.min(14, Math.max(1, Number(req.query.days) || 14));
+  const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 500));
+  res.json({ games: upcomingGames({ sport, days, limit }) });
 });
 content.get('/admin/games', requireAdmin, (req, res) => {
   const now = Date.now();

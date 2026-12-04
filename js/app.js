@@ -217,6 +217,34 @@
     return '<aside class="panel" style="display:flex;flex-direction:column;gap:10px"><h2 class="display" style="margin:0;font-size:18px">Post your slips, get paid</h2><p class="muted" style="margin:0;font-size:14px;line-height:1.5">Set your own monthly price. You keep 80% of every subscription and your record is public.</p><a class="btn btn-gold btn-sm" href="' + (u ? '#/become-bettor' : '#/signup?role=bettor') + '">Apply as a bettor</a></aside>';
   }
 
+  // Home page: upcoming games strip, straight from our schedule (refreshes itself every 5 minutes).
+  ui.upcoming = {};
+  function upcomingFor(sport) {
+    const c = ui.upcoming[sport];
+    if (c && (c.loading || Date.now() - c.at < 300e3)) return c.list;
+    ui.upcoming[sport] = { loading: true, list: c ? c.list : null };
+    Promise.resolve(S.games ? S.games(sport === 'all' ? '' : sport, 2, 24) : []).then((list) => { ui.upcoming[sport] = { at: Date.now(), list: list || [] }; })
+      .catch(() => { ui.upcoming[sport] = { at: Date.now(), list: [] }; })
+      .then(() => { const p = parse().parts; if (!p.length || p[0] === 'discover') rerender(); });
+    return ui.upcoming[sport].list;
+  }
+  function gameDay(t) {
+    const d = new Date(t), now = new Date(), tom = new Date(); tom.setDate(now.getDate() + 1);
+    const dayName = d.toDateString() === now.toDateString() ? 'Today' : d.toDateString() === tom.toDateString() ? 'Tomorrow' : d.toLocaleDateString('en-US', { weekday: 'short' });
+    return dayName + ' · ' + U.clock(t);
+  }
+  function gamesStrip(sport) {
+    const list = upcomingFor(sport);
+    if (!list || !list.length) return '';
+    const u = me(), bettor = u && u.role === 'bettor';
+    return '<section class="games-strip" aria-label="Upcoming games"><div class="gs-head"><span class="lab">Upcoming games</span><span class="muted">' + (bettor ? 'Tap a game to post a slip on it' : 'Start times update automatically') + '</span></div><div class="gs-row">' +
+      list.map((g) => '<button type="button" class="gs-card" data-act="gs-pick" data-id="' + esc(g.id) + '" data-sport="' + esc(g.sport) + '" aria-label="' + esc(g.away + ' at ' + g.home + ', ' + gameDay(g.startsAt)) + '">' +
+        '<span class="gs-top">' + U.sportIcon(g.sport, 13) + esc(U.sport(g.sport).label) + '<span class="gs-when">' + esc(gameDay(g.startsAt)) + '</span></span>' +
+        '<span class="gs-team">' + esc(g.away) + '</span><span class="gs-team"><span class="muted">@</span> ' + esc(g.home) + '</span>' +
+        '<span class="gs-foot">' + (g.slips ? g.slips + (g.slips === 1 ? ' slip' : ' slips') + ' posted' : (bettor ? 'Be the first to post' : 'No slips yet')) + '</span></button>').join('') +
+      '</div></section>';
+  }
+
   function viewFeed(tab) {
     if (tab) ui.feedTab = tab;
     const t = ui.feedTab;
@@ -241,7 +269,7 @@
       }
     }
     const tabs = [['following', 'Following'], ['discover', 'Discover'], ['top', 'Top records']].map(([k, l]) => '<button type="button" class="pill' + (k === t ? '' : ' chalk') + '" aria-pressed="' + (k === t) + '" data-act="feed-tab" data-v="' + k + '">' + l + '</button>').join('');
-    return shell(t === 'discover' && location.hash.indexOf('discover') >= 0 ? 'discover' : 'home', '<div class="page"><div class="cols"><main class="col-main r"><h1 class="sr">Home feed</h1><div class="pills">' + tabs + '</div>' + sportChips(ui.sport, 'sport') + body + '</main><div class="col-side">' + topBettorsPanel() + bettorPitch() + '</div></div></div>');
+    return shell(t === 'discover' && location.hash.indexOf('discover') >= 0 ? 'discover' : 'home', '<div class="page"><div class="cols"><main class="col-main r"><h1 class="sr">Home feed</h1><div class="pills">' + tabs + '</div>' + sportChips(ui.sport, 'sport') + gamesStrip(ui.sport) + body + '</main><div class="col-side">' + topBettorsPanel() + bettorPitch() + '</div></div></div>');
   }
 
   function bettorCard(b) {
@@ -1096,6 +1124,14 @@
     'close-modal': () => { U.closeModal(); if (ui.tailDirty) { ui.tailDirty = false; rerender(); } },
     'feed-tab': (el) => go(el.dataset.v === 'discover' ? '#/discover' : el.dataset.v === 'top' ? '#/top' : '#/following'),
     sport: (el) => { ui.sport = el.dataset.v; rerender(); },
+    'gs-pick': (el) => {
+      const u = me();
+      if (u && u.role === 'bettor') {
+        const verified = u.verify === 'verified';
+        ui.post = { sport: el.dataset.sport, legs: [{ pick: '', odds: '', gameId: el.dataset.id }], stake: '', start: '', visibility: verified ? 'subs' : 'free', note: '', photo: '' };
+        go('#/post');
+      } else { ui.sport = el.dataset.sport; rerender(); }
+    },
     'lb-sport': (el) => { ui.lbSport = el.dataset.v; rerender(); },
     'lb-period': (el) => { ui.lbPeriod = el.dataset.v; rerender(); },
     tail: (el) => { if (!me()) { go('#/login?next=' + encodeURIComponent(location.hash)); return; } tailModal(el.dataset.id); },

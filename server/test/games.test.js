@@ -83,3 +83,15 @@ test('games list is public; admin game tools are admins only', async () => {
   assert.ok(list.json.games.some((x) => x.home === 'Bruins'));
   assert.equal(list.json.sync.keySet, false);
 });
+
+test('home page list: all sports, next days only, with a count of open slips per game', async () => {
+  const soon = saveGame({ sport: 'nhl', away: 'Kings', home: 'Ducks', startsAt: Date.now() + 2 * H });
+  saveGame({ sport: 'mlb', away: 'Mets', home: 'Cubs', startsAt: Date.now() + 5 * 24 * H });
+  const j = await signup('CountMe');
+  await call('/api/slips', { j, body: { sport: 'nhl', stake: 10, visibility: 'free', legs: [{ pick: 'Kings ML', odds: '+110', gameId: soon.id }] } });
+  const r = await call('/api/games?days=2&limit=50');
+  assert.equal(r.status, 200);
+  const g = r.json.games.find((x) => x.id === soon.id);
+  assert.equal(g.slips, 1);
+  assert.ok(!r.json.games.some((x) => x.home === 'Cubs')); // 5 days out
+});
