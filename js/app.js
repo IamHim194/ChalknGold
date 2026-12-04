@@ -123,6 +123,7 @@
     const bk = (sl.shareUrl || sl.linked) && bookById(sl.book);
     return bk ? ' <span class="linked-badge" title="This slip links to the bet in ' + esc(bk.name) + '">' + I.check(12) + 'Linked · ' + esc(bk.name) + '</span>' : '';
   }
+  const verifiedTitle = (sl) => sl.timeVerified ? ' title="Start time from the official game schedule"' : '';
   function groupLinked(group) {
     const k = group.filter((x) => (x.shareUrl || x.linked) && bookById(x.book)).length;
     return k ? ' <span class="linked-badge" title="Slips that link to the bet in a sportsbook">' + I.check(12) + (k === group.length ? 'All linked' : k + ' linked') + '</span>' : '';
@@ -135,7 +136,7 @@
     const dec = U.slipDec(sl);
     const legs = sl.legs.map((l) => {
       const mark = l.result === 'won' ? '<span class="chalk ok" aria-label="hit">✓</span>' : l.result === 'lost' ? '<span class="chalk x" aria-label="missed">✗</span>' : l.result === 'push' ? '<span class="muted" style="font-size:12px">PUSH</span>' : '<span class="chalk o">' + esc(U.fmtOdds(l.odds)) + '</span>';
-      return '<div class="leg"><span class="chalk">' + esc(l.pick) + '</span>' + mark + '</div>';
+      return '<div class="leg"><span><span class="chalk">' + esc(l.pick) + '</span>' + (l.game ? '<span class="leg-game">' + esc(l.game) + '</span>' : '') + '</span>' + mark + '</div>';
     }).join('');
     const foot = sl.result === 'won' ? '<span style="font-weight:700;color:var(--won)">Paid ' + U.money(sl.stake * dec) + '</span>'
       : sl.result === 'lost' ? '<span style="font-weight:700;color:var(--lost)">Lost ' + U.money(sl.stake) + '</span>'
@@ -149,7 +150,7 @@
     if (!owner) actions.push('<button class="link-btn" data-act="report" data-kind="slip" data-target="' + esc(sl.id) + '" data-handle="' + esc(sl.bettor) + '">Report</button>');
     return '<article class="card">' +
       '<div class="card-head"><a href="#/u/' + esc(b.handle) + '" aria-label="' + esc(b.handle) + '’s profile">' + U.avatar(b, 40) + '</a>' +
-      '<div class="who"><div class="name">' + nameLink(b) + sportTag(sl.sport) + '</div><div class="meta">' + esc(meta) + linkedBadge(sl) + '</div></div>' + (sl.result === 'pending' ? '<span class="badge pending">' + esc(U.startText(sl)) + '</span>' : resultBadge(sl.result)) + '</div>' +
+      '<div class="who"><div class="name">' + nameLink(b) + sportTag(sl.sport) + '</div><div class="meta">' + esc(meta) + linkedBadge(sl) + '</div></div>' + (sl.result === 'pending' ? '<span class="badge pending"' + verifiedTitle(sl) + '>' + (sl.timeVerified ? I.check(11) + ' ' : '') + esc(U.startText(sl)) + '</span>' : resultBadge(sl.result)) + '</div>' +
       '<div class="slip"><div class="slip-top"><span class="slip-type caps">' + U.sportIcon(sl.sport, 14) + esc(U.sport(sl.sport).label + ' · ' + kindLabel(sl)) + '</span><span class="odds">' + esc(U.slipOdds(sl)) + '</span></div>' +
       legs + '<div class="rule gold"></div><div class="slip-foot"><span class="muted">Stake ' + U.money(sl.stake) + '</span>' + foot + '</div></div>' +
       (sl.photo ? '<img class="slip-photo" src="' + esc(sl.photo) + '" alt="Photo of the slip">' : '') +
@@ -167,7 +168,7 @@
       '<div class="who"><div class="name">' + nameLink(b) + sportTag(sl.sport) + '</div><div class="meta" style="color:var(--gold);font-weight:600">' + (n > 1 ? n + ' upcoming slips' : 'Upcoming slip · ' + U.rel(sl.postedAt)) + (n > 1 ? groupLinked(group) : linkedBadge(sl)) + '</div></div>' +
       (l5.length ? '<div style="text-align:right"><div class="last5" aria-label="Last ' + l5.length + ': ' + l5.join(', ') + '">' + l5.map((r) => '<span class="' + r[0] + '">' + r[0].toUpperCase() + '</span>').join('') + '</div><div class="muted" style="font-size:11px;margin-top:3px">Last ' + l5.length + '</div></div>' : '') + '</div>' +
       '<div class="slip"><div class="slip-top"><span class="slip-type">' + U.sportIcon(sl.sport, 14) + esc(U.sport(sl.sport).label + ' · ' + kindLabel(sl)) + '</span><span class="odds">' + esc(U.slipOdds(sl)) + '</span></div>' +
-      '<div class="slip-facts"><span>' + esc(U.startText(sl)) + '</span><span>' + U.money(sl.stake) + ' stake</span><span>' + sl.tailing + ' tailing</span></div>' +
+      '<div class="slip-facts"><span' + verifiedTitle(sl) + '>' + (sl.timeVerified ? I.check(11) + ' ' : '') + esc(U.startText(sl)) + '</span><span>' + U.money(sl.stake) + ' stake</span><span>' + sl.tailing + ' tailing</span></div>' +
       '<div class="hidden-legs" aria-label="Picks hidden until you subscribe">' + sl.legs.slice(0, 3).map((l, i) => '<div>' + I.lock(12) + '<span style="width:' + [62, 48, 70][i] + '%"></span></div>').join('') + '</div></div>' +
       cta + '</article>';
     return n > 1 ? '<div class="stack"><div class="layer l1" aria-hidden="true"></div><div class="layer l2" aria-hidden="true"></div>' + inner + '</div>' : inner;
@@ -519,6 +520,27 @@
     return null;
   }
 
+  // Upcoming games from our schedule, per sport, cached for 10 minutes.
+  ui.games = {};
+  function gamesFor(sport) {
+    const c = ui.games[sport];
+    if (c && (c.loading || Date.now() - c.at < 600e3)) return c.list;
+    ui.games[sport] = { loading: true, list: c ? c.list : null };
+    Promise.resolve(S.games ? S.games(sport) : []).then((list) => { ui.games[sport] = { at: Date.now(), list: list || [] }; })
+      .catch(() => { ui.games[sport] = { at: Date.now(), list: [] }; })
+      .then(() => { if (parse().parts[0] === 'post') rerender(); });
+    return ui.games[sport].list;
+  }
+  const gameWhen = (t) => new Date(t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ' · ' + U.clock(t);
+  function gameSelect(p, l, i, list) {
+    const days = {};
+    list.forEach((g) => { const d = new Date(g.startsAt).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }); (days[d] || (days[d] = [])).push(g); });
+    return '<label class="sr" for="lg' + i + '">Game for pick ' + (i + 1) + '</label><select class="input leg-game-select" id="lg' + i + '" data-input="leg-game" data-i="' + i + '">' +
+      '<option value=""' + (!l.gameId ? ' selected' : '') + '>Choose the game…</option>' +
+      Object.entries(days).map(([d, gs]) => '<optgroup label="' + esc(d) + '">' + gs.map((g) => '<option value="' + esc(g.id) + '"' + (l.gameId === g.id ? ' selected' : '') + '>' + esc(g.away + ' @ ' + g.home + ' · ' + U.clock(g.startsAt)) + '</option>').join('') + '</optgroup>').join('') +
+      '<option value="none"' + (l.gameId === 'none' ? ' selected' : '') + '>Game not listed (enter the time)</option></select>';
+  }
+
   function viewPost() {
     const block = bettorOnly('#/post'); if (block) return block;
     const u = me(); const verified = u.verify === 'verified';
@@ -527,13 +549,18 @@
     const free = p.visibility === 'free';
     const dec = p.legs.reduce((a, l) => a * (l.odds ? U.toDec(l.odds) : 1), 1);
     const filled = p.legs.filter((l) => l.pick.trim() && l.odds).length;
+    const glist = gamesFor(p.sport);
+    const hasGames = !!(glist && glist.length);
+    const needTime = !hasGames || p.legs.some((l) => l.gameId === 'none');
+    const gameHint = !glist ? 'Loading games…' : !hasGames ? 'No upcoming ' + U.sport(p.sport).label + ' games on our schedule right now. Enter when the game starts.' : 'Pick each game from the schedule. The start time comes from the schedule, and fans see it’s verified.';
     const opt = (v, t, s, dis) => '<button type="button" class="option" aria-pressed="' + (p.visibility === v) + '" data-act="post-vis" data-v="' + v + '"' + (dis ? ' disabled' : '') + '><span class="radio"><i></i></span><span><span class="t">' + t + '</span><br><span class="s">' + s + '</span></span></button>';
     return shell('', '<div class="page slim r"><div class="page-head"><div><h1 class="title">Post a slip</h1><div class="subtitle">Post before the game starts. Every result counts toward your record.</div></div></div>' +
       '<form data-form="post" novalidate style="display:flex;flex-direction:column;gap:18px">' +
       '<label class="upload">' + (p.photo ? '<img src="' + esc(p.photo) + '" alt="Your slip photo"><span>Slip photo added · tap to retake</span>' : I.camera(28) + '<span><b style="color:var(--ink)">Add a photo of your slip</b><br>Screenshot or picture from your sportsbook (optional)</span>') + '<input type="file" accept="image/*" data-input="post-photo" aria-label="Slip photo"></label>' +
       '<div class="form-grid"><div class="field"><label class="lab" for="ps-sport">Sport</label><select class="input" id="ps-sport" data-input="post-field" data-k="sport">' + U.SPORTS.map((s) => '<option value="' + s.id + '"' + (s.id === p.sport ? ' selected' : '') + '>' + esc(s.label) + '</option>').join('') + '</select></div>' +
-      '<div class="field"><label class="lab" for="ps-start">Game starts</label><input class="input" id="ps-start" type="datetime-local" data-input="post-field" data-k="start" value="' + esc(p.start) + '"></div></div>' +
-      '<div class="field"><span class="lab">Picks</span><div class="legs-edit">' + p.legs.map((l, i) => '<div class="leg-row"><label class="sr" for="lp' + i + '">Pick ' + (i + 1) + '</label><input class="input" id="lp' + i + '" placeholder="e.g. Celtics −4.5" maxlength="60" data-input="leg" data-i="' + i + '" data-k="pick" value="' + esc(l.pick) + '"><label class="sr" for="lo' + i + '">Odds ' + (i + 1) + '</label><input class="input" id="lo' + i + '" placeholder="−110" maxlength="6" inputmode="numeric" data-input="leg" data-i="' + i + '" data-k="odds" value="' + esc(l.odds) + '"><button type="button" class="icon-btn" style="border-radius:12px;width:44px;height:48px" aria-label="Remove pick ' + (i + 1) + '" data-act="leg-del" data-i="' + i + '"' + (p.legs.length === 1 ? ' disabled' : '') + '>' + I.x(18) + '</button></div>').join('') + '</div>' +
+      (needTime ? '<div class="field"><label class="lab" for="ps-start">' + (hasGames ? 'Start time for the game not listed' : 'Game starts') + '</label><input class="input" id="ps-start" type="datetime-local" data-input="post-field" data-k="start" value="' + esc(p.start) + '"></div>' : '<div></div>') + '</div>' +
+      '<div class="hint" style="margin-top:-8px">' + esc(gameHint) + '</div>' +
+      '<div class="field"><span class="lab">Picks</span><div class="legs-edit">' + p.legs.map((l, i) => '<div class="leg-block">' + (hasGames ? gameSelect(p, l, i, glist) : '') + '<div class="leg-row"><label class="sr" for="lp' + i + '">Pick ' + (i + 1) + '</label><input class="input" id="lp' + i + '" placeholder="e.g. Celtics −4.5" maxlength="60" data-input="leg" data-i="' + i + '" data-k="pick" value="' + esc(l.pick) + '"><label class="sr" for="lo' + i + '">Odds ' + (i + 1) + '</label><input class="input" id="lo' + i + '" placeholder="−110" maxlength="6" inputmode="numeric" data-input="leg" data-i="' + i + '" data-k="odds" value="' + esc(l.odds) + '"><button type="button" class="icon-btn" style="border-radius:12px;width:44px;height:48px" aria-label="Remove pick ' + (i + 1) + '" data-act="leg-del" data-i="' + i + '"' + (p.legs.length === 1 ? ' disabled' : '') + '>' + I.x(18) + '</button></div></div>').join('') + '</div>' +
       '<button type="button" class="btn btn-quiet btn-sm" style="align-self:flex-start" data-act="leg-add"' + (p.legs.length >= 12 ? ' disabled' : '') + '>' + I.plus(14) + ' Add a pick</button>' +
       '<div class="hint" id="ps-odds">' + (filled ? esc((p.legs.length > 1 ? p.legs.length + '-leg parlay' : 'Straight bet') + ' · ' + U.toAm(dec)) : 'American odds like −110 or +150') + '</div></div>' +
       '<div class="field"><label class="lab" for="ps-stake">Stake ($)</label><input class="input" id="ps-stake" inputmode="decimal" placeholder="50" data-input="post-field" data-k="stake" value="' + esc(p.stake) + '"></div>' +
@@ -665,6 +692,37 @@
   }
 
   // ---------- admin ----------
+  // Admin: our game schedule (live site only).
+  function loadAdminGames() {
+    if (ui.ag && ui.ag.loading) return;
+    ui.ag = Object.assign(ui.ag || {}, { loading: true });
+    window.CNG_API.call('/api/admin/games').then((r) => { ui.ag = Object.assign(ui.ag, r, { loading: false, at: Date.now() }); })
+      .catch((e) => { ui.ag = Object.assign(ui.ag, { loading: false, at: Date.now(), err: e.message }); })
+      .then(() => { if (parse().parts[0] === 'admin') rerender(); });
+  }
+  function adminGames() {
+    const a = ui.ag;
+    if (!a || (!a.at && !a.loading)) loadAdminGames();
+    const h2 = '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Game schedule</h2>';
+    if (!a || !a.at) return h2 + '<div class="panel muted">Loading games…</div>';
+    if (a.err) return h2 + '<div class="panel muted">' + esc(a.err) + '</div>';
+    const sy = a.sync || {};
+    const status = sy.keySet ? 'The Odds API is connected. ' + (sy.at ? 'Last update ' + U.rel(sy.at) + (sy.ok === false ? ' had a problem: ' + esc(sy.error) : ' (' + sy.added + ' new, ' + sy.updated + ' changed)') + '.' : 'First update runs a few seconds after the server starts.') + (sy.remaining != null ? ' Credits left this month: ' + sy.remaining + '.' : '') + (sy.slowed ? ' The games list started using credits, so updates slowed to every 12 hours.' : '')
+      : 'The Odds API isn’t connected (add ODDS_API_KEY in Railway Variables). Until then, only games you add here are on the schedule.';
+    const local = (t) => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+    const rows = (a.games || []).slice(0, 150).map((g) => '<tr><td style="white-space:nowrap">' + esc(gameWhen(g.startsAt)) + '</td><td>' + esc(U.sport(g.sport).label) + '</td><td>' + esc(g.away + ' @ ' + g.home) + '</td><td>' + (g.source === 'odds' ? (g.locked ? 'Odds API · edited' : 'Odds API') : 'Added by admin') + '</td><td>' + (g.status === 'scheduled' ? '<span class="badge outline">Scheduled</span>' : '<span class="badge lost">' + esc(g.status.toUpperCase()) + '</span>') + '</td>' +
+      '<td><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input class="input" type="datetime-local" style="height:36px;width:200px" id="ag-t-' + esc(g.id) + '" value="' + local(g.startsAt) + '" aria-label="New start time"><button class="btn btn-sm btn-quiet" data-act="ag-time" data-id="' + esc(g.id) + '">Save time</button>' +
+      (g.status === 'scheduled' ? '<button class="btn btn-sm btn-quiet" data-act="ag-status" data-id="' + esc(g.id) + '" data-v="postponed">Postpone</button>' : '<button class="btn btn-sm btn-quiet" data-act="ag-status" data-id="' + esc(g.id) + '" data-v="scheduled">Back on</button>') + '</div></td></tr>').join('');
+    return h2 + '<div class="panel" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="muted" style="flex:1;min-width:220px;font-size:14px">' + status + '</span>' + (sy.keySet ? '<button class="btn btn-sm btn-gold" data-act="ag-sync">Update now</button>' : '') + '</div>' +
+      '<div class="panel" style="margin-top:12px;display:flex;flex-direction:column;gap:10px"><div class="lab">Add a game</div><div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<select class="input" id="ag-sport" style="width:150px" aria-label="Sport">' + U.SPORTS.map((x) => '<option value="' + x.id + '">' + esc(x.label) + '</option>').join('') + '</select>' +
+      '<input class="input" id="ag-away" placeholder="Away team" style="flex:1;min-width:140px" maxlength="60"><input class="input" id="ag-home" placeholder="Home team" style="flex:1;min-width:140px" maxlength="60"><input class="input" id="ag-start" type="datetime-local" style="width:210px" aria-label="Start time"><button class="btn btn-sm btn-gold" data-act="ag-add">Add game</button></div></div>' +
+      '<div class="panel" style="margin-top:12px;display:flex;flex-direction:column;gap:10px"><div class="lab">Upload a season (CSV)</div><span class="muted" style="font-size:13px">One game per line: <code>sport,away,home,start</code>, for example <code>nfl,Bills,Chiefs,2026-12-13T16:25:00-05:00</code> (−05:00 is Eastern time in winter, −04:00 in summer). Sports: ' + U.SPORTS.map((x) => x.id).join(', ') + '.</span>' +
+      '<textarea class="input" id="ag-csv" rows="4" placeholder="sport,away,home,start"></textarea><div><button class="btn btn-sm btn-gold" data-act="ag-import">Upload games</button></div></div>' +
+      '<div class="panel scroll-x" style="margin-top:12px">' + (rows ? '<table class="tbl"><thead><tr><th>When</th><th>Sport</th><th>Game</th><th>From</th><th>Status</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="muted">No upcoming games yet.</div>') + '</div>' +
+      '<p class="muted" style="font-size:13px">' + (a.games || []).length + ' upcoming games. Games you edit here are never changed by the automatic update.</p>';
+  }
+
   function viewAdmin() {
     const u = me();
     if (!u) return shell('', needLogin('#/admin'));
@@ -695,6 +753,7 @@
       (reports.length ? '<div class="panel scroll-x"><table class="tbl"><thead><tr><th>When</th><th>What</th><th>Reason</th><th>From</th><th></th></tr></thead><tbody>' + reports.map(reportRow).join('') + '</tbody></table></div>' : '<div class="panel muted">' + (S.live ? 'No open reports.' : 'No open reports. Use any Report button to try this out.') + '</div>') +
       '<p class="muted" style="font-size:13px">' + (S.live ? 'Strikes: 3 strikes and the account is banned and logged out.' : 'Strike rule in this demo: 3 strikes and the account is banned. The plan still has to settle the real rule.') + '</p>' +
       (S.live ? '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Email</h2><div class="panel" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="muted" style="flex:1;min-width:200px">Send a test email to your own address to check that confirmation and reset emails go out.</span><button class="btn btn-sm btn-gold" data-act="admin-test-email">Send test email</button></div>' : '') +
+      (S.live ? adminGames() : '') +
       '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Accounts</h2><div class="panel scroll-x"><table class="tbl"><thead><tr><th>User</th><th>State</th><th>Type</th><th>ID</th><th>Last pay location</th><th>Strikes</th><th>Status</th></tr></thead><tbody>' +
       st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.role) + '</td><td>' + (x.role === 'admin' ? '—' : esc(x.verify) + (x.idState ? ' (' + esc(x.idState) + ')' : '')) + '</td><td>' + (x.lastLoc ? esc(x.lastLoc.code) + ' · ' + U.rel(x.lastLoc.at) + (x.lastLoc.how === 'demo' ? ' (demo pick)' : '') : '—') + '</td><td>' + (x.strikes || 0) + '</td><td>' + (x.banned ? '<span class="badge lost">BANNED</span>' : '<span class="badge outline">Active</span>') + '</td></tr>').join('') + '</tbody></table></div></div>');
   }
@@ -1062,7 +1121,7 @@
     forgot: () => { if (S.live) go('#/forgot'); else U.toast('Reset links are emailed in the live site and expire after a short time'); },
     'demo-login': (el) => { document.getElementById('li-u').value = el.dataset.v; document.getElementById('li-p').value = 'chalk2026'; document.querySelector('[data-form="login"]').requestSubmit(); },
     copy: (el) => U.copy(el.dataset.v),
-    'leg-add': () => { ui.post.legs.push({ pick: '', odds: '' }); rerender(); const ins = document.querySelectorAll('[data-k="pick"]'); ins[ins.length - 1].focus(); },
+    'leg-add': () => { const prev = ui.post.legs[ui.post.legs.length - 1]; ui.post.legs.push({ pick: '', odds: '', gameId: prev && prev.gameId === 'none' ? 'none' : '' }); rerender(); const ins = document.querySelectorAll('[data-k="pick"]'); ins[ins.length - 1].focus(); },
     'leg-del': (el) => { ui.post.legs.splice(+el.dataset.i, 1); rerender(); },
     'post-vis': (el) => { ui.post.visibility = el.dataset.v; rerender(); },
     'edit-sport': (el) => { const s = ui.edit.sports, i = s.indexOf(el.dataset.v); if (i >= 0) s.splice(i, 1); else s.push(el.dataset.v); rerender(); },
@@ -1115,6 +1174,30 @@
       try { await S.becomeBettor(); U.toast('You’re a bettor now. Set up your profile.'); go('#/settings/profile'); }
       catch (e) { err.textContent = e.message; el.disabled = false; }
     },
+    'ag-sync': async (el) => {
+      el.disabled = true;
+      try { const r = await window.CNG_API.call('/api/admin/games/sync', {}); U.toast('Schedule updated: ' + r.added + ' new, ' + r.updated + ' changed'); } catch (e) { U.toast(e.message); }
+      ui.ag = null; rerender();
+    },
+    'ag-add': async (el) => {
+      const v = (id) => document.getElementById(id).value;
+      const t = v('ag-start') ? new Date(v('ag-start')).getTime() : 0;
+      el.disabled = true;
+      try { await window.CNG_API.call('/api/admin/games', { sport: v('ag-sport'), away: v('ag-away'), home: v('ag-home'), startsAt: t }); U.toast('Game added'); ui.ag = null; ui.games = {}; rerender(); }
+      catch (e) { U.toast(e.message); el.disabled = false; }
+    },
+    'ag-import': async (el) => {
+      el.disabled = true;
+      try { const r = await window.CNG_API.call('/api/admin/games/import', { csv: document.getElementById('ag-csv').value }); U.toast(r.added + ' games added' + (r.errors.length ? '. ' + r.errors.length + ' lines skipped: ' + r.errors[0] : '')); ui.ag = null; ui.games = {}; rerender(); }
+      catch (e) { U.toast(e.message); el.disabled = false; }
+    },
+    'ag-time': async (el) => {
+      const v = document.getElementById('ag-t-' + el.dataset.id).value;
+      try { await window.CNG_API.call('/api/admin/games', { id: el.dataset.id, startsAt: v ? new Date(v).getTime() : 0 }); U.toast('Start time saved'); ui.ag = null; ui.games = {}; rerender(); } catch (e) { U.toast(e.message); }
+    },
+    'ag-status': async (el) => {
+      try { await window.CNG_API.call('/api/admin/games', { id: el.dataset.id, status: el.dataset.v }); U.toast(el.dataset.v === 'postponed' ? 'Marked postponed. New slips can’t pick it.' : 'Game is back on'); ui.ag = null; ui.games = {}; rerender(); } catch (e) { U.toast(e.message); }
+    },
     'admin-test-email': async (el) => {
       el.disabled = true;
       try {
@@ -1159,7 +1242,9 @@
     else if (k === 'id-field') { ui.verify[el.dataset.k] = el.value; const u = me(); const pr = idProblems(ui.verify, u); document.getElementById('id-check').innerHTML = idCheckHtml(pr, ui.verify); document.getElementById('verify-next').disabled = !!pr.block; }
     else if (k === 'verify-file') { const f = el.files[0]; if (f && /^image\//.test(f.type)) { ui.verify[el.dataset.k] = URL.createObjectURL(f); rerender(); } }
   });
-  document.addEventListener('change', (e) => { if (e.target.matches('select[data-input="post-field"]')) ui.post[e.target.dataset.k] = e.target.value; if (e.target.id === 'su-s' || e.target.id === 'su-t') signupCheck(); });
+  document.addEventListener('change', (e) => {
+    if (e.target.matches('select[data-input="leg-game"]')) { ui.post.legs[+e.target.dataset.i].gameId = e.target.value; rerender(); return; }
+    if (e.target.matches('select[data-input="post-field"]')) { ui.post[e.target.dataset.k] = e.target.value; if (e.target.dataset.k === 'sport') { ui.post.legs.forEach((l) => { l.gameId = ''; }); rerender(); } } if (e.target.id === 'su-s' || e.target.id === 'su-t') signupCheck(); });
 
   document.addEventListener('submit', async (e) => {
     const f = e.target; const kind = f.dataset.form; if (!kind) return;
@@ -1200,21 +1285,28 @@
       rerender(); const ni = document.getElementById('chat-in'); if (ni) ni.focus();
     } else if (kind === 'post') {
       const p = ui.post; const err = document.getElementById('ps-err');
-      const legs = p.legs.map((l) => ({ pick: l.pick.trim(), odds: l.odds.trim().replace('−', '-') })).filter((l) => l.pick || l.odds);
-      const start = p.start ? new Date(p.start).getTime() : NaN;
+      const glist = (ui.games[p.sport] && ui.games[p.sport].list) || [];
+      const byId = Object.fromEntries(glist.map((g) => [g.id, g]));
+      const legs = p.legs.map((l) => ({ pick: l.pick.trim(), odds: l.odds.trim().replace('−', '-'), gameId: l.gameId || '' })).filter((l) => l.pick || l.odds);
+      const missingGame = glist.length && legs.some((l) => !l.gameId);
+      const unlisted = !glist.length || legs.some((l) => !byId[l.gameId]);
+      const manual = p.start ? new Date(p.start).getTime() : NaN;
+      const gameTimes = legs.filter((l) => byId[l.gameId]).map((l) => byId[l.gameId].startsAt);
+      const start = Math.min.apply(null, gameTimes.concat(unlisted ? [manual] : []));
       const stake = parseFloat(p.stake);
       let msg = '';
       if (!legs.length) msg = 'Add at least one pick.';
       else if (legs.some((l) => !l.pick)) msg = 'Every pick needs a name.';
       else if (legs.some((l) => !/^[+-]?\d{3,5}$/.test(l.odds) || Math.abs(+l.odds) < 100)) msg = 'Odds should look like −110 or +150.';
       else if (!(stake > 0) || stake > 100000) msg = 'Enter the stake in dollars.';
+      else if (missingGame) msg = 'Choose the game for each pick, or pick “Game not listed”.';
       else if (!isFinite(start)) msg = 'Add when the game starts.';
       else if (start <= Date.now()) msg = 'This game has already started. Slips must be posted before the game so the record stays honest.';
       else if (p.share && p.share.trim() && !bookForUrl(p.share)) msg = 'That share link isn\u2019t from a sportsbook we support. Paste the https link from your sportsbook\u2019s Share button, or leave it blank.';
       else { const c = M.checkText(p.note + ' ' + legs.map((l) => l.pick).join(' ')); if (!c.ok) msg = c.msg; }
       if (msg) { err.textContent = msg; return; }
       const shared = p.share && p.share.trim() ? bookForUrl(p.share) : null;
-      const sl = { shareUrl: shared ? shared.url : '', book: shared ? shared.book.id : '', bettor: me().username, sport: p.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs: legs.map((l) => ({ pick: l.pick, odds: l.odds })), stake, startsAt: start, postedAt: Date.now(), visibility: p.visibility, note: p.note.trim(), tailing: 0, result: 'pending', photo: p.photo };
+      const sl = { shareUrl: shared ? shared.url : '', book: shared ? shared.book.id : '', bettor: me().username, sport: p.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs: legs.map((l) => byId[l.gameId] ? { pick: l.pick, odds: l.odds, gameId: l.gameId, game: byId[l.gameId].away + ' @ ' + byId[l.gameId].home } : { pick: l.pick, odds: l.odds }), timeVerified: !unlisted, stake, startsAt: start, postedAt: Date.now(), visibility: p.visibility, note: p.note.trim(), tailing: 0, result: 'pending', photo: p.photo };
       sl.odds = U.slipOdds(sl);
       try { S.addSlip(sl); } catch (x) { sl.photo = ''; S.state.slips.pop(); try { S.addSlip(sl); U.toast('Photo was too big to keep in the demo, slip posted without it'); } catch (y) { err.textContent = 'Couldn’t save. Try reset demo data.'; return; } }
       ui.post = null; U.toast(sl.visibility === 'free' ? 'Free slip posted' : 'Posted to subscribers'); go('#/u/' + me().username);

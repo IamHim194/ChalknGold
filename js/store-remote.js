@@ -81,6 +81,7 @@
         .sort((a, b) => b.postedAt - a.postedAt);
     },
     slip(id) { return S.allSlips().find((x) => x.id === id) || null; },
+    games(sport) { return api('/api/games?sport=' + encodeURIComponent(sport)).then((r) => r.games || []); },
     addSlip(slip) {
       slip.id = 'tmp' + Date.now().toString(36); slip.pending = true;
       mem.slips.unshift(slip);

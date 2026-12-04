@@ -13,13 +13,14 @@ import { sendMail, mailMode } from '../mailer.js';
 import { bettorRecords, emptyRecord } from '../records.js';
 import { bookForUrl } from '../books.js';
 import { slipDecimal } from '../records.js';
+import { upcomingGames, saveGame, importCsv, syncGames, syncState, gameLabel } from '../games.js';
 // Combined American odds for the slip, worked out from the legs (never trusted from the browser).
 const combinedOdds = (legs) => { const d = slipDecimal({ legs }); if (!(d > 1)) return ''; const a = d >= 2 ? Math.round((d - 1) * 100) : Math.round(-100 / (d - 1)); return (a > 0 ? '+' : '') + a; };
 
 export const content = Router();
 const big = express.json({ limit: '1mb' }); // slips and profiles can carry one photo
 const small = express.json({ limit: '20kb' });
-content.use((req, res, next) => (req.path === '/slips' || req.path === '/profile' ? big : small)(req, res, next));
+content.use((req, res, next) => (req.path === '/slips' || req.path === '/profile' || req.path === '/admin/games/import' ? big : small)(req, res, next));
 const D = 864e5;
 const LIVE = ['active', 'trialing', 'past_due'];
 const SPORTS = ['nfl', 'nba', 'ufc', 'mlb', 'nhl', 'cfb', 'cbb', 'wnba', 'soccer', 'boxing', 'golf', 'tennis'];
@@ -47,7 +48,7 @@ function publicSlip(s, viewer, counts) {
   if (canSee(viewer, s)) return { ...s, tailing };
   // Locked: show that a slip exists (sport, odds, start time, number of picks) but not the picks themselves.
   const { id, bettor, sport, kind, odds, stake, startsAt, postedAt, visibility, result } = s;
-  return { id, bettor, sport, kind, odds, stake, startsAt, postedAt, visibility, result, tailing, locked: true, legs: s.legs.map(() => ({})), note: '', photo: '', linked: !!s.shareUrl, book: s.shareUrl ? s.book : '' };
+  return { id, bettor, sport, kind, odds, stake, startsAt, postedAt, visibility, result, tailing, locked: true, timeVerified: !!s.timeVerified, legs: s.legs.map(() => ({})), note: '', photo: '', linked: !!s.shareUrl, book: s.shareUrl ? s.book : '' };
 }
 
 function liveBettors() {
@@ -109,17 +110,53 @@ content.get('/bootstrap', (req, res) => {
   res.json(out);
 });
 
+// ---------- games (our schedule) ----------
+content.get('/games', (req, res) => {
+  const sport = typeof req.query.sport === 'string' ? req.query.sport : '';
+  res.json({ games: upcomingGames({ sport }) });
+});
+content.get('/admin/games', requireAdmin, (req, res) => {
+  const now = Date.now();
+  const games = Object.values(db().games).filter((g) => g.startsAt > now - 6 * 3600e3).sort((a, b) => a.startsAt - b.startsAt).slice(0, 300);
+  res.json({ games, sync: { ...syncState, keySet: !!process.env.ODDS_API_KEY }, total: Object.keys(db().games).length });
+});
+content.post('/admin/games', requireAdmin, (req, res) => {
+  try { res.json({ game: saveGame(req.body || {}, req.user.username) }); } catch (e) { bad(res, e.message); }
+});
+content.post('/admin/games/import', requireAdmin, (req, res) => {
+  res.json(importCsv((req.body || {}).csv, req.user.username));
+});
+content.post('/admin/games/sync', requireAdmin, async (req, res) => {
+  if (!process.env.ODDS_API_KEY) return bad(res, 'Add ODDS_API_KEY in Railway Variables first.');
+  const r = await syncGames().catch((e) => ({ error: e.message }));
+  r.error ? bad(res, r.error) : res.json(r);
+});
+
 // ---------- slips ----------
 content.post('/slips', big, requireUser, (req, res) => {
   const u = req.user, b = req.body || {};
   if (u.role !== 'bettor') return bad(res, 'Only bettor accounts can post slips.', 403);
-  const legs = Array.isArray(b.legs) ? b.legs.slice(0, 15).map((l) => ({ pick: String(l.pick || '').trim().slice(0, 100), odds: String(l.odds || '').trim().replace('−', '-') })) : [];
-  const stake = Number(b.stake), startsAt = Number(b.startsAt);
+  const legs = Array.isArray(b.legs) ? b.legs.slice(0, 15).map((l) => ({ pick: String(l.pick || '').trim().slice(0, 100), odds: String(l.odds || '').trim().replace('−', '-'), gameId: l.gameId ? String(l.gameId) : '' })) : [];
+  const stake = Number(b.stake);
+  // Picks tied to a game on our schedule take the start time from the schedule. Picks on games we don't list
+  // use the time the bettor entered. The slip locks when its earliest game starts.
+  const times = [];
+  for (const l of legs) {
+    if (!l.gameId) { delete l.gameId; continue; }
+    const g = db().games[l.gameId];
+    if (!g || g.status !== 'scheduled') return bad(res, 'One of the games you picked isn’t on the schedule anymore (it may be postponed). Pick it again.');
+    if (!(g.startsAt > Date.now())) return bad(res, `${gameLabel(g)} has already started. Slips must be posted before the game so the record stays honest.`);
+    if (b.sport && g.sport !== b.sport) return bad(res, 'A game you picked is from a different sport than the slip.');
+    l.game = gameLabel(g); times.push(g.startsAt);
+  }
+  const timeVerified = legs.length > 0 && times.length === legs.length;
+  if (!timeVerified) times.push(Number(b.startsAt));
+  const startsAt = Math.min(...times);
   const visibility = b.visibility === 'free' ? 'free' : 'subs';
   if (!legs.length || legs.some((l) => !l.pick)) return bad(res, 'Every pick needs a name.');
   if (legs.some((l) => !/^[+-]?\d{3,5}$/.test(l.odds) || Math.abs(+l.odds) < 100)) return bad(res, 'Odds should look like −110 or +150.');
   if (!(stake > 0) || stake > 100000) return bad(res, 'Enter the stake in dollars.');
-  if (!(startsAt > Date.now())) return bad(res, 'This game has already started. Slips must be posted before the game so the record stays honest.');
+  if (!(startsAt > Date.now())) return bad(res, !timeVerified && !(Number(b.startsAt) > 0) ? 'Pick the game from the list, or enter when it starts.' : 'This game has already started. Slips must be posted before the game so the record stays honest.');
   if (!SPORTS.includes(b.sport)) return bad(res, 'Choose a sport.');
   if (visibility === 'subs' && u.verify !== 'verified') return bad(res, 'Verify your ID before posting subscriber slips.', 403);
   const note = String(b.note || '').trim().slice(0, 500);
@@ -133,7 +170,7 @@ content.post('/slips', big, requireUser, (req, res) => {
   }
   const shareUrl = shared ? shared.url : '';
   const slip = { id: newId('s'), bettor: u.username, sport: b.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs, odds: combinedOdds(legs),
-    stake, startsAt, postedAt: Date.now(), visibility, note, photo, shareUrl, book: shared ? shared.book.id : '', result: 'pending' };
+    stake, startsAt, postedAt: Date.now(), visibility, note, photo, shareUrl, book: shared ? shared.book.id : '', timeVerified, result: 'pending' };
   put('slips', slip.id, slip);
   res.json({ slip: publicSlip(slip, u, reactCounts(u)) });
 });

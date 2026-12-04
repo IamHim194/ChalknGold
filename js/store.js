@@ -140,6 +140,15 @@
         .sort((a, b) => b.postedAt - a.postedAt);
     },
     slip(id) { return S.allSlips().find((x) => x.id === id) || null; },
+    // Demo schedule: a few made-up games per sport over the next few days (the live site uses the real schedule).
+    games(sport) {
+      const T = { nba: ['Knicks', 'Celtics', 'Lakers', 'Suns', 'Heat', 'Bucks'], nfl: ['Bills', 'Chiefs', 'Eagles', 'Cowboys', 'Lions', '49ers'], nhl: ['Rangers', 'Bruins', 'Oilers', 'Leafs'], mlb: ['Yankees', 'Red Sox', 'Dodgers', 'Mets'], cfb: ['Georgia', 'Alabama', 'Ohio State', 'Michigan'], cbb: ['Duke', 'UNC', 'Kansas', 'Kentucky'], wnba: ['Liberty', 'Aces', 'Fever', 'Sky'], soccer: ['Arsenal', 'Chelsea', 'Inter Miami', 'LAFC'], ufc: ['Silva', 'Jones', 'Adesanya', 'Pereira'], boxing: ['Canelo', 'Crawford', 'Inoue', 'Fury'] }[sport];
+      if (!T) return Promise.resolve([]);
+      const base = new Date(); base.setHours(19, 30, 0, 0); if (base.getTime() < Date.now() + 3600e3) base.setDate(base.getDate() + 1);
+      const out = [];
+      for (let d = 0; d < 3; d++) for (let i = 0; i + 1 < T.length; i += 2) out.push({ id: 'demo-' + sport + '-' + d + '-' + i, sport, away: T[(i + d) % T.length], home: T[(i + d + 1) % T.length], startsAt: base.getTime() + d * 864e5 + i * 1800e3 });
+      return Promise.resolve(out);
+    },
     addSlip(slip) { const s = load(); slip.id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); s.slips.push(slip); save(); return slip; },
     grade(id, result) {
       const s = load(); const sl = S.slip(id); if (!sl) return;

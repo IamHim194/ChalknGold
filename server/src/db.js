@@ -13,7 +13,7 @@ const LEGACY = new URL('db.json', DIR);
 // Small collections: changed records are found by comparing with the last saved copy on save().
 const SMALL = ['users', 'bettors', 'subscriptions', 'processedEvents', 'flags', 'profiles', 'pins', 'pinEmojis', 'notices'];
 // Growing collections: code calls put()/del() for each change, so save() never has to scan them.
-const LARGE = ['sessions', 'tokens', 'slips', 'messages', 'reacts', 'reports', 'contacts', 'fails'];
+const LARGE = ['sessions', 'tokens', 'slips', 'messages', 'reacts', 'reports', 'contacts', 'fails', 'games'];
 const ALL = [...SMALL, ...LARGE];
 
 let sql = null, data = null;
