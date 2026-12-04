@@ -436,13 +436,12 @@
   }
 
   // ---------- auth ----------
-  // Phones: a full-screen logo intro the first time per visit, then it fades into the normal page.
+  // A full-screen logo intro the first time per visit (phone and desktop), then it fades into the normal page.
   function splashOnce() {
     let seen = ui.splashSeen;
     try { seen = seen || sessionStorage.getItem('cng.splash') === '1'; } catch (e) { /* storage blocked */ }
-    const phone = window.matchMedia && matchMedia('(max-width: 760px)').matches;
     const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (seen || !phone || still) return '';
+    if (seen || still) return '';
     ui.splashSeen = true;
     try { sessionStorage.setItem('cng.splash', '1'); } catch (e) { /* storage blocked */ }
     return '<div class="auth-splash" data-act="splash-skip" aria-hidden="true"><div class="auth-splash-in">' + U.logo() + '<div class="est">EST. 2026</div></div></div>';

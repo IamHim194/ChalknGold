@@ -320,7 +320,12 @@ textarea.input { height: auto; min-height: 96px; padding: 12px 14px; resize: ver
 .auth-splash.gone { animation: cng-splash-out .35s ease forwards; }
 @keyframes cng-splash-in { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
 @keyframes cng-splash-out { to { opacity: 0; visibility: hidden; } }
-@media (min-width: 761px) { .auth-splash { display: none; } }
+@media (min-width: 761px) {
+  .auth-splash .logo { font-size: clamp(48px, 6vw, 84px); }
+  .auth-splash::before { background: radial-gradient(720px 480px at 50% 47%, rgba(212,175,55,.24) 0%, rgba(212,175,55,.08) 40%, rgba(212,175,55,0) 72%); }
+  .auth-splash .est { margin-top: 26px; font-size: 14px; letter-spacing: 9px; }
+  .auth-splash .est::before, .auth-splash .est::after { width: 64px; }
+}
 
 /* "Now launching" panel for the live site before the first picks */
 .launch { position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column; gap: 14px; padding: 32px; text-align: center; align-items: center; }
