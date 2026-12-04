@@ -437,8 +437,8 @@
 
   // ---------- auth ----------
   // A full-screen logo intro the first time per visit (phone and desktop), then it fades into the normal page.
-  // Desktop: the black screen pulls back to the left while the logo glides into its place on the left panel,
-  // uncovering the login form on the right. Phones just fade (CSS).
+  // Desktop: the logo floats slowly to the left into its place on the login page while the black fades away
+  // and the login form fades in. Phones just fade (CSS).
   function slideSplash() {
     const el = document.querySelector('.auth-splash');
     if (!el || el.classList.contains('gone') || !matchMedia('(min-width: 761px)').matches) return;
@@ -449,8 +449,12 @@
     inner.style.setProperty('--dx', (b.left + b.width / 2 - (a.left + a.width / 2)) + 'px');
     inner.style.setProperty('--dy', (b.top + b.height / 2 - (a.top + a.height / 2)) + 'px');
     inner.style.setProperty('--k', k);
+    // Stop the entrance animation first and let the browser settle, so the move below glides instead of jumping.
+    inner.style.animation = 'none'; void inner.offsetWidth;
+    document.documentElement.classList.add('cng-floating');
     el.classList.add('slide');
-    setTimeout(() => el.classList.add('gone'), 1900);
+    // When the logo has landed, swap in the page's own logo and remove the intro.
+    setTimeout(() => { document.documentElement.classList.remove('cng-floating'); el.remove(); }, 2900);
   }
   function splashOnce() {
     let seen = ui.splashSeen;

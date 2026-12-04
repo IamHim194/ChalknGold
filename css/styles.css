@@ -322,13 +322,17 @@ textarea.input { height: auto; min-height: 96px; padding: 12px 14px; resize: ver
 @keyframes cng-splash-out { to { opacity: 0; visibility: hidden; } }
 @media (min-width: 761px) {
   .auth-splash .logo { font-size: clamp(48px, 6vw, 84px); }
-  /* Fallback fade if the slide never starts; normally slideSplash() takes over at 2.3s. */
-  .auth-splash { animation: cng-splash-out .7s ease 6s forwards; clip-path: inset(0 0 0 0); transition: clip-path 1.8s cubic-bezier(.65,0,.35,1); }
-  .auth-splash.slide { clip-path: inset(0 50% 0 0); }
-  .auth-splash.slide::before { opacity: 0; transition: opacity 1.8s ease; animation: none; }
-  .auth-splash.slide .auth-splash-in { animation: none; transform: translate(var(--dx), var(--dy)) scale(var(--k)); transition: transform 1.8s cubic-bezier(.65,0,.35,1); }
-  .auth-splash.slide .est { opacity: 0; transition: opacity .6s ease; }
-  .auth-splash.slide.gone { animation: cng-splash-out .5s ease forwards; }
+  /* Fallback fade if the float never starts; normally slideSplash() takes over at 2.3s. */
+  .auth-splash { animation: cng-splash-out .7s ease 6s forwards; transition: background-color 2.4s ease .3s; }
+  .auth-splash.slide { animation: none; background-color: rgba(0,0,0,0); pointer-events: none; }
+  .auth-splash.slide::before { opacity: 0; transition: opacity 2.2s ease; animation: none; }
+  /* The logo floats slowly to the left and settles on the logo of the login page. */
+  .auth-splash.slide .auth-splash-in { animation: none; transform: translate(var(--dx), var(--dy)) scale(var(--k)); transition: transform 2.8s cubic-bezier(.45,.05,.2,1); }
+  .auth-splash.slide .est { opacity: 0; transition: opacity 1s ease; }
+  /* While it floats, the login page's own logo waits, and the words beside it ease in. */
+  .cng-floating .auth-hero .logo { opacity: 0; }
+  .cng-floating .auth-hero .est, .cng-floating .auth-hero p, .cng-floating .auth-form { animation: cng-float-in 2.4s ease .4s both; }
+  @keyframes cng-float-in { from { opacity: 0; } to { opacity: 1; } }
   .auth-splash::before { background: radial-gradient(720px 480px at 50% 47%, rgba(212,175,55,.24) 0%, rgba(212,175,55,.08) 40%, rgba(212,175,55,0) 72%); }
   .auth-splash .est { margin-top: 26px; font-size: 14px; letter-spacing: 9px; }
   .auth-splash .est::before, .auth-splash .est::after { width: 64px; }
