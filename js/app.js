@@ -218,12 +218,13 @@
   }
 
   // Home page: upcoming games strip, straight from our schedule (refreshes itself every 5 minutes).
+  // One sport: its next 7 days. All sports: each sport's next 4 games, so busy sports don't crowd out the others.
   ui.upcoming = {};
   function upcomingFor(sport) {
     const c = ui.upcoming[sport];
     if (c && (c.loading || Date.now() - c.at < 300e3)) return c.list;
     ui.upcoming[sport] = { loading: true, list: c ? c.list : null };
-    Promise.resolve(S.games ? S.games(sport === 'all' ? '' : sport, 2, 24) : []).then((list) => { ui.upcoming[sport] = { at: Date.now(), list: list || [] }; })
+    Promise.resolve(S.games ? (sport === 'all' ? S.games('', 7, 30, 4) : S.games(sport, 7, 24)) : []).then((list) => { ui.upcoming[sport] = { at: Date.now(), list: list || [] }; })
       .catch(() => { ui.upcoming[sport] = { at: Date.now(), list: [] }; })
       .then(() => { const p = parse().parts; if (!p.length || p[0] === 'discover') rerender(); });
     return ui.upcoming[sport].list;

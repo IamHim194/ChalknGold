@@ -22,7 +22,8 @@ export const syncState = { at: 0, ok: null, added: 0, updated: 0, error: '', rem
 
 // Upcoming games for the slip form: scheduled, not started, within the next `days` days.
 // Each game also says how many open slips are on it (a count only, never who or what).
-export function upcomingGames({ sport, days = 14, limit = 500, now = Date.now() } = {}) {
+// perSport: keep only each sport's next few games, so a busy sport (soccer, college hoops) can't crowd out the rest.
+export function upcomingGames({ sport, days = 14, limit = 500, perSport = 0, now = Date.now() } = {}) {
   const onGame = {};
   for (const sl of Object.values(db().slips)) {
     if (sl.removed || sl.result !== 'pending') continue;
@@ -31,6 +32,7 @@ export function upcomingGames({ sport, days = 14, limit = 500, now = Date.now() 
   return Object.values(db().games)
     .filter((g) => g.status === 'scheduled' && g.startsAt > now && g.startsAt < now + days * D && (!sport || g.sport === sport))
     .sort((a, b) => a.startsAt - b.startsAt)
+    .filter(((seen) => (g) => !perSport || (seen[g.sport] = (seen[g.sport] || 0) + 1) <= perSport)({}))
     .slice(0, limit)
     .map(({ id, sport, away, home, startsAt, source }) => ({ id, sport, away, home, startsAt, source, slips: onGame[id] || 0 }));
 }

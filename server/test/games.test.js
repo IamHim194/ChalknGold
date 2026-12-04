@@ -95,3 +95,11 @@ test('home page list: all sports, next days only, with a count of open slips per
   assert.equal(g.slips, 1);
   assert.ok(!r.json.games.some((x) => x.home === 'Cubs')); // 5 days out
 });
+
+test('perSport keeps every sport on the home strip', async () => {
+  for (let i = 0; i < 6; i++) saveGame({ sport: 'soccer', away: 'S' + i, home: 'T' + i, startsAt: Date.now() + (1 + i) * H });
+  const nfl = saveGame({ sport: 'nfl', away: 'Bills', home: 'Jets', startsAt: Date.now() + 60 * H });
+  const r = await call('/api/games?days=7&limit=30&perSport=4');
+  assert.ok(r.json.games.some((g) => g.id === nfl.id));
+  assert.ok(r.json.games.filter((g) => g.sport === 'soccer').length <= 4);
+});
