@@ -13,6 +13,12 @@ export const app = express();
 app.disable('x-powered-by');
 
 if (config.production) app.set('trust proxy', 1); // behind the host's HTTPS proxy, so req.ip is the visitor
+// Visitors who arrive on http:// (or an old bookmark) are sent to the secure https:// address, so browsers never
+// show "Not secure". Only when the host's proxy says the visit was plain http; its own health checks are left alone.
+if (config.production) app.use((req, res, next) => {
+  if (req.get('x-forwarded-proto') === 'http' && req.method === 'GET') return res.redirect(301, 'https://' + req.get('host') + req.originalUrl);
+  next();
+});
 
 // Basic security headers for every response.
 app.use((req, res, next) => {
