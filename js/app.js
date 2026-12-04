@@ -118,6 +118,15 @@
   function closeMenus() { document.querySelectorAll('.menu').forEach((m) => m.remove()); document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
 
   // ================= slip cards =================
+  // Slip backed by a share link from a real sportsbook (checked on the server).
+  function linkedBadge(sl) {
+    const bk = (sl.shareUrl || sl.linked) && bookById(sl.book);
+    return bk ? ' <span class="linked-badge" title="This slip links to the bet in ' + esc(bk.name) + '">' + I.check(12) + 'Linked · ' + esc(bk.name) + '</span>' : '';
+  }
+  function groupLinked(group) {
+    const k = group.filter((x) => (x.shareUrl || x.linked) && bookById(x.book)).length;
+    return k ? ' <span class="linked-badge" title="Slips that link to the bet in a sportsbook">' + I.check(12) + (k === group.length ? 'All linked' : k + ' linked') + '</span>' : '';
+  }
   function slipCard(sl) {
     const b = S.bettor(sl.bettor); if (!b) return '';
     const owner = isOwner(sl.bettor);
@@ -140,7 +149,7 @@
     if (!owner) actions.push('<button class="link-btn" data-act="report" data-kind="slip" data-target="' + esc(sl.id) + '" data-handle="' + esc(sl.bettor) + '">Report</button>');
     return '<article class="card">' +
       '<div class="card-head"><a href="#/u/' + esc(b.handle) + '" aria-label="' + esc(b.handle) + '’s profile">' + U.avatar(b, 40) + '</a>' +
-      '<div class="who"><div class="name">' + nameLink(b) + sportTag(sl.sport) + '</div><div class="meta">' + esc(meta) + '</div></div>' + (sl.result === 'pending' ? '<span class="badge pending">' + esc(U.startText(sl)) + '</span>' : resultBadge(sl.result)) + '</div>' +
+      '<div class="who"><div class="name">' + nameLink(b) + sportTag(sl.sport) + '</div><div class="meta">' + esc(meta) + linkedBadge(sl) + '</div></div>' + (sl.result === 'pending' ? '<span class="badge pending">' + esc(U.startText(sl)) + '</span>' : resultBadge(sl.result)) + '</div>' +
       '<div class="slip"><div class="slip-top"><span class="slip-type caps">' + U.sportIcon(sl.sport, 14) + esc(U.sport(sl.sport).label + ' · ' + kindLabel(sl)) + '</span><span class="odds">' + esc(U.slipOdds(sl)) + '</span></div>' +
       legs + '<div class="rule gold"></div><div class="slip-foot"><span class="muted">Stake ' + U.money(sl.stake) + '</span>' + foot + '</div></div>' +
       (sl.photo ? '<img class="slip-photo" src="' + esc(sl.photo) + '" alt="Photo of the slip">' : '') +
@@ -155,7 +164,7 @@
     const cta = me() && me().role === 'bettor' && isOwner(b.handle) ? '' : '<a class="btn btn-gold btn-block glow" href="#/u/' + esc(b.handle) + '/subscribe">Subscribe · ' + U.money(b.price) + '/mo' + (n > 1 ? ' to see all ' + n : ' to see the picks') + '</a>';
     const inner = '<article class="card">' +
       '<div class="card-head"><a href="#/u/' + esc(b.handle) + '" aria-label="' + esc(b.handle) + '’s profile">' + U.avatar(b, 40) + '</a>' +
-      '<div class="who"><div class="name">' + nameLink(b) + sportTag(sl.sport) + '</div><div class="meta" style="color:var(--gold);font-weight:600">' + (n > 1 ? n + ' upcoming slips' : 'Upcoming slip · ' + U.rel(sl.postedAt)) + '</div></div>' +
+      '<div class="who"><div class="name">' + nameLink(b) + sportTag(sl.sport) + '</div><div class="meta" style="color:var(--gold);font-weight:600">' + (n > 1 ? n + ' upcoming slips' : 'Upcoming slip · ' + U.rel(sl.postedAt)) + (n > 1 ? groupLinked(group) : linkedBadge(sl)) + '</div></div>' +
       (l5.length ? '<div style="text-align:right"><div class="last5" aria-label="Last ' + l5.length + ': ' + l5.join(', ') + '">' + l5.map((r) => '<span class="' + r[0] + '">' + r[0].toUpperCase() + '</span>').join('') + '</div><div class="muted" style="font-size:11px;margin-top:3px">Last ' + l5.length + '</div></div>' : '') + '</div>' +
       '<div class="slip"><div class="slip-top"><span class="slip-type">' + U.sportIcon(sl.sport, 14) + esc(U.sport(sl.sport).label + ' · ' + kindLabel(sl)) + '</span><span class="odds">' + esc(U.slipOdds(sl)) + '</span></div>' +
       '<div class="slip-facts"><span>' + esc(U.startText(sl)) + '</span><span>' + U.money(sl.stake) + ' stake</span><span>' + sl.tailing + ' tailing</span></div>' +
@@ -314,7 +323,7 @@
   }
 
   function lockedRow(s, b) {
-    return '<div class="row-card">' + I.lock(20, '#9AA3AE') + '<div style="flex:1;min-width:0"><div class="t">' + esc(U.sport(s.sport).label + ' ' + kindLabel(s).toLowerCase()) + ' · ' + esc(U.slipOdds(s)) + '</div><div class="s">' + esc(U.rel(s.postedAt)) + ' · ' + esc(U.startText(s)) + ' · Subscribers only</div></div>' + (b.verified ? '<a href="#/u/' + esc(b.handle) + '/subscribe" style="font-size:14px;font-weight:700;padding:12px 4px">Unlock</a>' : '') + '</div>';
+    return '<div class="row-card">' + I.lock(20, '#9AA3AE') + '<div style="flex:1;min-width:0"><div class="t">' + esc(U.sport(s.sport).label + ' ' + kindLabel(s).toLowerCase()) + ' · ' + esc(U.slipOdds(s)) + '</div><div class="s">' + esc(U.rel(s.postedAt)) + ' · ' + esc(U.startText(s)) + ' · Subscribers only' + linkedBadge(s) + '</div></div>' + (b.verified ? '<a href="#/u/' + esc(b.handle) + '/subscribe" style="font-size:14px;font-weight:700;padding:12px 4px">Unlock</a>' : '') + '</div>';
   }
 
   function viewBecomeBettor() {

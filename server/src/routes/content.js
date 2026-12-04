@@ -11,6 +11,10 @@ import { firstNewRenewal } from './bettors.js';
 import { stripe } from '../stripe.js';
 import { sendMail, mailMode } from '../mailer.js';
 import { bettorRecords, emptyRecord } from '../records.js';
+import { bookForUrl } from '../books.js';
+import { slipDecimal } from '../records.js';
+// Combined American odds for the slip, worked out from the legs (never trusted from the browser).
+const combinedOdds = (legs) => { const d = slipDecimal({ legs }); if (!(d > 1)) return ''; const a = d >= 2 ? Math.round((d - 1) * 100) : Math.round(-100 / (d - 1)); return (a > 0 ? '+' : '') + a; };
 
 export const content = Router();
 const big = express.json({ limit: '1mb' }); // slips and profiles can carry one photo
@@ -43,7 +47,7 @@ function publicSlip(s, viewer, counts) {
   if (canSee(viewer, s)) return { ...s, tailing };
   // Locked: show that a slip exists (sport, odds, start time, number of picks) but not the picks themselves.
   const { id, bettor, sport, kind, odds, stake, startsAt, postedAt, visibility, result } = s;
-  return { id, bettor, sport, kind, odds, stake, startsAt, postedAt, visibility, result, tailing, locked: true, legs: s.legs.map(() => ({})), note: '', photo: '' };
+  return { id, bettor, sport, kind, odds, stake, startsAt, postedAt, visibility, result, tailing, locked: true, legs: s.legs.map(() => ({})), note: '', photo: '', linked: !!s.shareUrl, book: s.shareUrl ? s.book : '' };
 }
 
 function liveBettors() {
@@ -121,9 +125,15 @@ content.post('/slips', big, requireUser, (req, res) => {
   const note = String(b.note || '').trim().slice(0, 500);
   const c = checkText(note + ' ' + legs.map((l) => l.pick).join(' ')); if (!c.ok) return bad(res, c.msg);
   const photo = typeof b.photo === 'string' && PHOTO_RE.test(b.photo) && b.photo.length < 900000 ? b.photo : '';
-  const shareUrl = typeof b.shareUrl === 'string' && /^https:\/\/[^\s]{5,300}$/.test(b.shareUrl) ? b.shareUrl : '';
-  const slip = { id: newId('s'), bettor: u.username, sport: b.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs, odds: String(b.odds || '').slice(0, 8),
-    stake, startsAt, postedAt: Date.now(), visibility, note, photo, shareUrl, book: shareUrl ? String(b.book || '').slice(0, 30) : '', result: 'pending' };
+  // Share links only from real sportsbooks; the book comes from the link itself, never from what the browser says.
+  let shared = null;
+  if (b.shareUrl && String(b.shareUrl).trim()) {
+    shared = bookForUrl(b.shareUrl);
+    if (!shared) return bad(res, 'That share link isn’t from a sportsbook we support. Paste the link from your sportsbook’s Share button, or leave it blank.');
+  }
+  const shareUrl = shared ? shared.url : '';
+  const slip = { id: newId('s'), bettor: u.username, sport: b.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs, odds: combinedOdds(legs),
+    stake, startsAt, postedAt: Date.now(), visibility, note, photo, shareUrl, book: shared ? shared.book.id : '', result: 'pending' };
   put('slips', slip.id, slip);
   res.json({ slip: publicSlip(slip, u, reactCounts(u)) });
 });
