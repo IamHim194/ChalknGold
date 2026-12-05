@@ -1762,7 +1762,7 @@
     const el = e.target.closest('[data-act]');
     if (!el) { if (!e.target.closest('.menu')) closeMenus(); if (!e.target.closest('.search')) { const r = document.getElementById('q-results'); if (r) r.innerHTML = ''; } return; }
     if (el.disabled) return;
-    const fn = actions[el.dataset.act]; if (fn) { e.preventDefault(); fn(el); }
+    const fn = actions[el.dataset.act]; if (fn) { if (!(el.tagName === 'A' && el.target === '_blank')) e.preventDefault(); fn(el); } // links that open a new tab (sportsbooks) still open
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMenus(); emojiClose(); const r = document.getElementById('q-results'); if (r) r.innerHTML = ''; } });
 
