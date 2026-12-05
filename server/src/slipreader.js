@@ -5,6 +5,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { upcomingGames, liveGames, isLiveNow } from './games.js';
 import { db } from './db.js';
+import { reportError } from './errors.js';
 
 export const MODEL = 'claude-opus-5-5';
 export const READS_PER_DAY = 40;
@@ -153,8 +154,8 @@ export async function readSlip(photo, username) {
     });
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) throw new ReadError('Slip reading is busy. Try again in a minute, or type the picks in.');
-    if (e instanceof Anthropic.AuthenticationError) { console.error('Slip reader: ANTHROPIC_API_KEY was rejected'); throw new ReadError('Slip reading isn’t working right now. Type the picks in.'); }
-    if (e instanceof Anthropic.APIError) { console.error('Slip reader error', e.status, e.message); throw new ReadError('Slip reading isn’t working right now. Type the picks in.'); }
+    if (e instanceof Anthropic.AuthenticationError) { console.error('Slip reader: ANTHROPIC_API_KEY was rejected'); reportError(new Error('Slip reader: ANTHROPIC_API_KEY was rejected (check the key or Console credits)'), 'slip reader'); throw new ReadError('Slip reading isn’t working right now. Type the picks in.'); }
+    if (e instanceof Anthropic.APIError) { console.error('Slip reader error', e.status, e.message); if (e.status !== 529) reportError(e, 'slip reader'); throw new ReadError('Slip reading isn’t working right now. Type the picks in.'); }
     console.error('Slip reader failed', e.message); throw new ReadError('Couldn’t reach the slip reader. Type the picks in.');
   }
   if (res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens') throw new ReadError('Couldn’t read this picture. Type the picks in.');

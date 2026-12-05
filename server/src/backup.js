@@ -1,6 +1,7 @@
 // Database backups. Once a day the server saves a full copy of the database next to it (keeps the last 7), which
 // covers mistakes like a bad update or something deleted by accident. Admins can download the newest copy from the
 // admin page to keep one somewhere else. For a failed disk, also turn on Railway's volume backups.
+import { reportError } from './errors.js';
 import { mkdirSync, readdirSync, statSync, unlinkSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { snapshotTo, dbFile } from './db.js';
@@ -34,7 +35,7 @@ export function startBackups() {
   if (dbFile() === ':memory:') return;
   const run = () => {
     try { if (!listBackups().some((b) => !/T/.test(b.file.split('chalkngold-')[1]) && day(b.at) === day(Date.now()))) { backupNow(); console.log('Database backup saved'); } else Object.assign(backupState, { last: listBackups()[0].at, count: listBackups().length }); }
-    catch (e) { backupState.error = e.message; console.error('Backup failed', e.message); }
+    catch (e) { backupState.error = e.message; console.error('Backup failed', e.message); reportError(e, 'daily backup'); }
   };
   setTimeout(run, 60e3).unref();
   setInterval(run, 6 * H).unref();

@@ -5,6 +5,7 @@ import { startGameSync } from './games.js';
 import { startScoreSync } from './grading.js';
 import { backfillFounding } from './founding.js';
 import { startBackups } from './backup.js';
+import { watchProcess } from './errors.js';
 
 app.listen(config.port, () => console.log(`Chalk & Gold server on http://localhost:${config.port} (${/_live_/.test(config.stripeKey) ? 'LIVE' : 'test'} mode)`));
 
@@ -22,3 +23,6 @@ backfillFounding();
 
 // A copy of the database once a day (last 7 kept).
 startBackups();
+
+// Email admins about server errors (grouped, at most every 15 minutes).
+watchProcess();

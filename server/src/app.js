@@ -2,6 +2,7 @@
 import express from 'express';
 import { slipReaderOn } from './slipreader.js';
 import { dbFile } from './db.js';
+import { reportError } from './errors.js';
 import { config } from './config.js';
 import { readFileSync } from 'node:fs';
 import { db, save, findUser } from './db.js';
@@ -124,9 +125,10 @@ app.get('/:handle', bettorPage); // after every other route, so it never shadows
 app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   if (err.type && err.type.startsWith('Stripe')) {
     console.error('Stripe error', err.code || err.type, err.message, err.requestId || '');
+    if (!(err.statusCode && err.statusCode < 500)) reportError(err, 'Stripe ' + req.path);
     return res.status(err.statusCode && err.statusCode < 500 ? 400 : 502).json({ error: FRIENDLY[err.code] || 'The payment service had a problem. Try again in a moment.', code: err.code || null });
   }
   const status = err.status || 500;
-  if (status >= 500) console.error(err);
+  if (status >= 500) { console.error(err); reportError(err, req.method + ' ' + req.path); }
   res.status(status).json({ error: status >= 500 ? 'Something went wrong. Try again.' : err.message });
 });

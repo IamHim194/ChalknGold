@@ -1,6 +1,7 @@
 // Our own game schedule. Slips pick a game from this list, so the start time comes from the schedule, not the bettor.
 // Games come from three places: The Odds API's free upcoming-games list (when ODDS_API_KEY is set), an admin adding
 // or fixing a game, and an admin uploading a season as CSV. Games an admin has edited are never overwritten by the sync.
+import { reportError } from './errors.js';
 import { db, put, newId } from './db.js';
 
 const H = 3600e3, D = 24 * H;
@@ -124,7 +125,7 @@ export function startGameSync() {
   if (!process.env.ODDS_API_KEY) { console.log('Games: ODDS_API_KEY not set, so the schedule only has games added by admins.'); return; }
   const run = async () => {
     try { const r = await syncGames(); console.log('Games sync:', JSON.stringify(r)); }
-    catch (e) { console.error('Games sync failed', e.message); syncState.ok = false; syncState.error = e.message; }
+    catch (e) { console.error('Games sync failed', e.message); reportError(e, 'games sync'); syncState.ok = false; syncState.error = e.message; }
     setTimeout(run, (syncState.slowed ? 12 : 1) * H).unref();
   };
   setTimeout(run, 5000).unref();

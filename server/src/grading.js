@@ -2,6 +2,7 @@
 // computer from the final score, so a bettor can't mark a losing pick as a win. Scores come from The Odds API's scores
 // feed (the same service as the schedule). Other picks (player props, games not on the schedule) are graded by the bettor
 // and labeled that way.
+import { reportError } from './errors.js';
 import { db, put, save } from './db.js';
 
 const M = 60e3, H = 60 * M, D = 24 * H;
@@ -147,7 +148,7 @@ export function startScoreSync() {
   if (!process.env.ODDS_API_KEY) return;
   const run = async () => {
     try { const r = await syncScores(); if (r.checked) console.log('Scores sync:', JSON.stringify(r)); }
-    catch (e) { console.error('Scores sync failed', e.message); scoreState.ok = false; scoreState.error = e.message; }
+    catch (e) { console.error('Scores sync failed', e.message); reportError(e, 'scores sync'); scoreState.ok = false; scoreState.error = e.message; }
     setTimeout(run, 20 * M).unref();
   };
   setTimeout(run, 30e3).unref();
