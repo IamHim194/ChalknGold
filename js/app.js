@@ -98,7 +98,7 @@
   function tabbar(active) {
     const u = me();
     const items = [['home', '#/', I.home(22), 'Home'], ['discover', '#/discover', I.compass(22), 'Discover'], ['subs', '#/subscriptions', I.star(22), 'Subscriptions'],
-      ['me', u ? (u.role === 'bettor' ? '#/u/' + u.username : u.role === 'admin' ? '#/admin' : '#/subscriptions') : '#/login', I.user(22), u ? 'Profile' : 'Log in']];
+      ['me', u ? (u.role === 'bettor' ? '#/u/' + u.username : u.role === 'admin' ? '#/admin' : '#/me') : '#/login', I.user(22), u ? 'Profile' : 'Log in']];
     return '<nav class="tabbar" aria-label="Main">' + items.map(([k, h, ic, t]) => '<a href="' + h + '"' + (k === active ? ' aria-current="page"' : '') + '>' + ic + t + '</a>').join('') + '</nav>';
   }
   function footer() {
@@ -125,6 +125,7 @@
       const b = u.role === 'bettor';
       html = '<div class="menu-head"><div style="font-weight:700">@' + esc(u.username) + '</div><div class="muted" style="font-size:12px">' + (b ? 'Bettor' + (u.verify === 'verified' ? ' · verified' : u.verify === 'pending' ? ' · ID in review' : ' · ID not verified') : u.role === 'admin' ? 'Admin' : 'Fan' + (u.verify === 'verified' ? ' · ID verified' : '')) + '</div></div>' +
         (b ? '<a href="#/u/' + esc(u.username) + '">' + I.user(18) + 'My page</a><a href="#/post">' + I.plus(18) + 'Post a slip</a><a href="#/u/' + esc(u.username) + '/chat">' + I.chat(18) + 'My chat room</a><a href="#/settings/profile">Edit profile</a><a href="#/settings/price">Monthly price</a><a href="#/settings/payouts">Payouts</a>' + (u.verify !== 'verified' ? '<a href="#/verify">' + I.shield(18) + 'Verify ID</a>' : '') + '<a href="#/invite">Invite bettors</a>' : '') +
+        (u.role === 'fan' ? '<a href="#/me">' + I.user(18) + 'My profile</a>' : '') +
         (u.role === 'fan' && u.verify !== 'verified' ? '<a href="#/verify">' + I.shield(18) + 'Verify ID</a>' : '') +
         (u.role === 'admin' ? '<a href="#/admin">' + I.shield(18) + 'Admin panel</a>' : '') +
         '<a href="#/subscriptions">' + I.star(18) + 'Subscriptions</a><a href="#/settings/books">My sportsbooks</a><a href="#/legal/responsible-gaming">Limits &amp; breaks</a><button data-act="logout">Log out</button>';
@@ -562,6 +563,33 @@
     if (u.alertsOff) return '';
     const on = (u.alertMute || []).indexOf(h) < 0;
     return '<div class="alert-row small"><span style="font-size:14px;color:var(--ink-2)">Email me when ' + esc(h) + ' posts</span>' + alertSwitch(on, 'alerts-one', h, 'Email me when ' + h + ' posts') + '</div>';
+  }
+
+  // A fan's own profile: who they subscribe to and who they follow. Tap a count to switch lists.
+  function viewMe(tab) {
+    const u = me();
+    if (!u) return shell('me', needLogin('#/me'));
+    if (u.role === 'bettor') { go('#/u/' + u.username); return ''; }
+    tab = tab === 'following' ? 'following' : 'subs';
+    const subbed = Object.keys(S.mySubs()).filter((h) => S.isSubscribed(h) && S.bettor(h));
+    const followed = (u.follows || []).concat(u.notifyFree || []).filter((h, i, a) => a.indexOf(h) === i && S.bettor(h) && subbed.indexOf(h) < 0);
+    const row = (h) => {
+      const b = S.bettor(h), r = recordOf(b), sub = S.mySubs()[h];
+      const right = tab === 'subs'
+        ? '<span class="badge outline">' + (sub && sub.status === 'active' ? 'Renews ' + esc(U.day(sub.renews)) : 'Until ' + esc(U.day(sub.renews))) + '</span>'
+        : '<button type="button" class="bell-btn sm' + (bellOn(u, h) ? ' on' : '') + '" aria-pressed="' + bellOn(u, h) + '" aria-label="Email alerts for ' + esc(h) + '" data-act="notify-free" data-h="' + esc(h) + '">' + I.bell(16) + '</button><button type="button" class="btn btn-quiet btn-sm" data-act="follow" data-h="' + esc(h) + '">Unfollow</button>';
+      return '<div class="me-row"><a href="#/u/' + esc(h) + '" class="me-who">' + U.avatar(b, 44) + '<span style="min-width:0"><span style="display:block;font-weight:700">' + esc(h) + (b.verified ? I.verified(16) : '') + '</span><span class="muted" style="font-size:13px">' + r.w + '–' + r.l + ' · ' + r.rate + '% · ' + esc(b.sports.map((x) => U.sport(x).label).join(', ') || 'No sports yet') + '</span></span></a><div class="me-act">' + right + '</div></div>';
+    };
+    const list = tab === 'subs' ? subbed : followed;
+    const empty = tab === 'subs'
+      ? '<div class="panel empty"><p style="margin:0">You’re not subscribed to anyone yet.</p><a class="btn btn-gold" href="#/discover">Discover bettors</a></div>'
+      : '<div class="panel empty"><p style="margin:0">You’re not following anyone yet. Following is free: you see their free picks in your feed.</p><a class="btn btn-gold" href="#/discover">Find bettors to follow</a></div>';
+    const stat = (k, n, l) => '<a href="#/me' + (k === 'subs' ? '' : '/following') + '"' + (k === tab ? ' aria-current="page"' : '') + '><span class="stat-n">' + n + '</span><span class="stat-l">' + l + '</span></a>';
+    return shell('me', '<div class="page slim r"><div class="me-head">' + U.userAvatar(u.username, 72) + '<div><h1 class="title" style="font-size:28px;margin:0">' + esc(u.username) + '</h1><div class="muted" style="font-size:14px">Fan' + (u.verify === 'verified' ? ' · ID verified' : '') + (u.created ? ' · joined ' + esc(new Date(u.created).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })) : '') + '</div></div></div>' +
+      '<nav class="me-stats" aria-label="My lists">' + stat('subs', subbed.length, 'Subscribed') + stat('following', followed.length, 'Following') + '</nav>' +
+      '<div style="display:flex;flex-direction:column;gap:10px;margin-top:16px">' + (list.length ? list.map(row).join('') : empty) + '</div>' +
+      (tab === 'subs' && subbed.length ? '<a href="#/subscriptions" style="display:inline-block;margin-top:14px;font-weight:600;font-size:14px">Manage subscriptions &amp; billing →</a>' : '') +
+      (tab === 'following' && list.length ? '<p class="muted" style="font-size:13px;margin:14px 0 0">Tap a bell to get an email when that bettor posts a free pick.</p>' : '') + '</div>');
   }
 
   function viewSubscriptions() {
@@ -1361,7 +1389,7 @@
     const [a, b, c] = parts;
     let html, title = 'Chalk & Gold';
     if (!a && !me()) { go('#/signup'); return; }
-    if (!a) { const u = me(); const hasFollow = u && (u.role === 'bettor' || Object.keys(S.mySubs()).some((h) => S.isSubscribed(h))); html = viewFeed(hasFollow ? 'following' : 'discover'); }
+    if (!a) { const u = me(); const hasFollow = u && (u.role === 'bettor' || Object.keys(S.mySubs()).some((h) => S.isSubscribed(h)) || (u.follows || []).concat(u.notifyFree || []).some((h) => S.bettor(h))); html = viewFeed(hasFollow ? 'following' : 'discover'); }
     else if (a === 'following') html = viewFeed('following');
     else if (a === 'top') { html = viewFeed('top'); title = 'Top records \u00b7 Chalk & Gold'; }
     else if (a === 'discover') { html = viewFeed('discover'); title = 'Discover · Chalk & Gold'; }
@@ -1372,6 +1400,7 @@
       else if (c === 'chat') html = viewChat(b);
       else html = viewProfile(b, c);
     }
+    else if (a === 'me') { html = viewMe(b); title = 'My profile · Chalk & Gold'; }
     else if (a === 'subscriptions') { html = viewSubscriptions(); title = 'Subscriptions · Chalk & Gold'; }
     else if (a === 'become-bettor') { if (!me()) { go('#/signup?role=bettor'); return; } html = viewBecomeBettor(); title = 'Become a bettor · Chalk & Gold'; }
     else if (a === 'signup') { if (me()) { go(params.role === 'bettor' && me().role === 'fan' ? '#/become-bettor' : '#/'); return; } html = viewSignup(params); title = 'Sign up · Chalk & Gold'; }
