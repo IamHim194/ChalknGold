@@ -16,7 +16,7 @@ const EMAIL_RE = /^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$/;
 export function publicMe(u) {
   if (!u) return null;
   const { username, email, role, birthday, state, verify, emailVerified, strikes, created, termsVersion, rg, books, lastLoc, idState, verifiedAt, seenAt } = u;
-  return { alertsOff: !!u.alertsOff, alertMute: u.alertMute || [], notifyFree: u.notifyFree || [], username, email, role, birthday, state, verify: verify || 'none', emailVerified: !!emailVerified, strikes: strikes || 0, banned: false, created, termsVersion, rg: rg || {}, books: books || [], lastLoc, idState, verifiedAt, seenAt };
+  return { alertsOff: !!u.alertsOff, alertMute: u.alertMute || [], notifyFree: u.notifyFree || [], follows: followsOf(u), username, email, role, birthday, state, verify: verify || 'none', emailVerified: !!emailVerified, strikes: strikes || 0, banned: false, created, termsVersion, rg: rg || {}, books: books || [], lastLoc, idState, verifiedAt, seenAt };
 }
 
 // Break / self-exclusion message (same wording as the site).
@@ -169,14 +169,34 @@ accounts.post('/me/become-bettor', requireUser, (req, res) => {
   res.json({ me: publicMe(u) });
 });
 
+// Following: free. Followers see the bettor's slips in their Following feed and in-app notifications. The bell
+// (free-pick emails, below) is an extra a follower can turn on. Older accounts had only the bell, so the bell list
+// counts as following too.
+export const followsOf = (u) => [...new Set([...(u.follows || []), ...(u.notifyFree || [])])];
+function followTarget(u, h, res) {
+  const b = db().users[h];
+  if (!b || b.role !== 'bettor' || b.banned) { res.status(404).json({ error: 'Bettor not found.' }); return false; }
+  if (h === u.username) { res.status(400).json({ error: 'You can’t follow yourself.' }); return false; }
+  return true;
+}
+accounts.post('/me/follow', requireUser, (req, res) => {
+  const u = req.user, h = String(req.body?.handle || ''), on = !!req.body?.on;
+  if (!followTarget(u, h, res)) return;
+  const list = followsOf(u).filter((x) => x !== h);
+  if (on) { if (list.length >= 500) return res.status(400).json({ error: 'You follow the most bettors allowed.' }); list.push(h); }
+  else u.notifyFree = (u.notifyFree || []).filter((x) => x !== h); // unfollowing also turns off the bell
+  u.follows = list;
+  save();
+  res.json({ me: publicMe(u) });
+});
+
 // Free-pick alerts: the bell on a bettor's profile. Anyone logged in can get an email when that bettor posts a
 // free slip, without subscribing. Turning it on also clears an old "stop emails about this bettor".
 accounts.post('/me/notify', requireUser, (req, res) => {
   const u = req.user, h = String(req.body?.handle || ''), on = !!req.body?.on;
-  const b = db().users[h];
-  if (!b || b.role !== 'bettor' || b.banned) return res.status(404).json({ error: 'Bettor not found.' });
-  if (h === u.username) return res.status(400).json({ error: 'You can’t get alerts for your own slips.' });
+  if (!followTarget(u, h, res)) return;
   const list = (u.notifyFree || []).filter((x) => x !== h);
+  if (on && !followsOf(u).includes(h)) u.follows = [...followsOf(u), h]; // the bell comes with following
   if (on) { if (list.length >= 500) return res.status(400).json({ error: 'You follow the most bettors allowed.' }); list.push(h); u.alertMute = (u.alertMute || []).filter((x) => x !== h); }
   u.notifyFree = list;
   if (on && u.alertsOff) u.alertsOff = false; // they just asked for an email

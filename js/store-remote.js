@@ -180,6 +180,7 @@
       if (r && action === 'remove') { if (r.kind === 'slip') mem.removed[r.target] = true; else mem.removed['msg:' + r.target] = true; }
       after(api('/api/admin/reports/' + encodeURIComponent(id), { action }).then((x) => { if (x.result) emit('cng:toast', '@' + (r && (r.user || r.handle)) + ': ' + x.result); }));
     },
+    async follow(handle, on) { const r = await api('/api/me/follow', { handle, on }); mem.me = r.me; refresh(true); return r.me; },
     async notifyFree(handle, on) { const r = await api('/api/me/notify', { handle, on }); mem.me = r.me; return r.me; },
     resendConfirm() { return api('/api/auth/resend-confirm', {}); },
     markSeen() { mem.seenAt = Date.now(); api('/api/me/seen', {}).catch(() => {}); },

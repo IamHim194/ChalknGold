@@ -110,7 +110,7 @@
   function notifications() {
     const u = me(); if (!u) return [];
     const subs = S.mySubs(); const out = [];
-    S.allSlips().forEach((sl) => { if (subs[sl.bettor] && subs[sl.bettor].status === 'active' && Date.now() - sl.postedAt < 24 * 3600e3) out.push({ at: sl.postedAt, html: '<b>' + esc(sl.bettor) + '</b> posted a ' + esc(U.sport(sl.sport).label) + ' ' + esc(kindLabel(sl).toLowerCase()), href: '#/u/' + sl.bettor }); });
+    S.allSlips().forEach((sl) => { if (((subs[sl.bettor] && subs[sl.bettor].status === 'active') || (follows(u, sl.bettor) && sl.visibility === 'free')) && Date.now() - sl.postedAt < 24 * 3600e3) out.push({ at: sl.postedAt, html: '<b>' + esc(sl.bettor) + '</b> posted a ' + esc(U.sport(sl.sport).label) + ' ' + esc(kindLabel(sl).toLowerCase()), href: '#/u/' + sl.bettor }); });
     Object.keys(S.state.priceNotices).forEach((h) => { const n = S.state.priceNotices[h]; if (subs[h] && subs[h].status === 'active') out.push({ at: n.at, html: '<b>' + esc(h) + '</b> ' + (n.drop ? 'lowered their price to ' : 'is changing their price to ') + U.money(n.to) + '/month', href: '#/subscriptions' }); });
     if (u.role === 'bettor' && u.verify === 'verified' && S.state.verifiedAt) out.push({ at: S.state.verifiedAt, html: 'Your ID is verified. You can now charge subscribers.', href: '#/post' });
     return out.sort((a, b) => b.at - a.at).slice(0, 8);
@@ -385,12 +385,12 @@
     } else {
       if (t === 'following') {
         const mine = u && u.role === 'bettor' ? [u.username] : [];
-        slips = slips.filter((s) => following.indexOf(s.bettor) >= 0 || mine.indexOf(s.bettor) >= 0);
+        slips = slips.filter((s) => following.indexOf(s.bettor) >= 0 || mine.indexOf(s.bettor) >= 0 || follows(u, s.bettor));
       }
       body = feedItems(slips);
       if (!slips.length) {
         body = t === 'following'
-          ? '<div class="panel empty">' + (u ? '<p style="margin:0">Slips from bettors you subscribe to show up here.</p>' : '<p style="margin:0">Log in to see slips from the bettors you follow.</p>') + '<button class="btn btn-gold" data-act="feed-tab" data-v="discover">Discover bettors</button></div>'
+          ? '<div class="panel empty">' + (u ? '<p style="margin:0">Slips from bettors you follow or subscribe to show up here. Follow is free.</p>' : '<p style="margin:0">Log in to see slips from the bettors you follow.</p>') + '<button class="btn btn-gold" data-act="feed-tab" data-v="discover">Discover bettors</button></div>'
           : (launching() && ui.sport === 'all' ? launchPanel() : '<div class="panel empty">No slips for this sport right now.</div>');
       }
     }
@@ -440,14 +440,14 @@
       cta = '<a class="btn btn-line btn-lg btn-block" href="#/u/' + esc(b.handle) + '/chat">Open chat room</a><div class="muted" style="font-size:12px">' + (rec.status === 'active' ? 'Subscribed · renews ' + U.day(rec.renews) : 'Canceled · access until ' + U.day(rec.renews)) + ' · <a href="#/subscriptions">Manage</a></div>';
     } else {
       cta = '<a class="btn btn-gold btn-lg btn-block glow" href="#/u/' + esc(b.handle) + '/subscribe">Subscribe · ' + U.money(b.price) + '/month</a><div class="muted" style="font-size:12px">Cancel anytime</div>';    }
-    if (!owner && !subbed) cta += notifyBtn(b, u);
+    if (!owner && !subbed) cta += followRow(b, u);
     const aside = '<aside class="panel profile-card">' +
       '<div style="position:relative">' + U.avatar(b, 96) + (owner ? '<a href="#/settings/profile" aria-label="Edit profile" style="position:absolute;right:-4px;bottom:-4px;width:36px;height:36px;border-radius:18px;border:3px solid var(--panel);background:var(--gold);color:#000;display:flex;align-items:center;justify-content:center">' + I.plus(16) + '</a>' : '') + '</div>' +
       '<h1>' + esc(b.handle) + (b.verified ? I.verified(22) : '') + '</h1>' +
       (b.founding ? '<div class="founding big" title="' + esc(foundingTitle(b)) + '"><span aria-hidden="true">★</span> Founding Bettor #' + b.founding + '</div>' : '') +
       '<div class="pills" style="justify-content:center">' + (b.sports.length ? b.sports.map((s) => '<span style="display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;border:1px solid var(--gold);font-size:13px;font-weight:600">' + U.sportIcon(s, 14) + esc(U.sport(s).label) + '</span>').join('') : '<span class="muted" style="font-size:13px">No sports picked yet</span>') + '</div>' +
       '<p class="bio">' + esc(b.bio || (owner ? 'Add a short bio so fans know what you bet on.' : '')) + '</p>' +
-      '<div class="stats" style="margin-top:12px"><div><div class="stat-n">' + r.w + '–' + r.l + '</div><div class="stat-l">Record</div></div><div><div class="stat-n">' + r.rate + '%</div><div class="stat-l">Win rate</div></div><div><div class="stat-n">' + U.short(b.subs) + '</div><div class="stat-l">Subscribers</div></div></div>' +
+      '<div class="stats four" style="margin-top:12px"><div><div class="stat-n">' + r.w + '–' + r.l + '</div><div class="stat-l">Record</div></div><div><div class="stat-n">' + r.rate + '%</div><div class="stat-l">Win rate</div></div><div><div class="stat-n">' + U.short(b.subs) + '</div><div class="stat-l">Subscribers</div></div><div><div class="stat-n">' + U.short(b.followers || 0) + '</div><div class="stat-l">Followers</div></div></div>' +
       liveSplit(b) +
       '<div style="margin-top:12px;width:100%;display:flex;flex-direction:column;gap:8px;align-items:center">' + cta + '</div>' +
       (!owner ? '<button class="link-btn" data-act="report" data-kind="profile" data-target="' + esc(b.handle) + '" data-handle="' + esc(b.handle) + '">Report profile</button>' : '') +
@@ -529,17 +529,21 @@
       '<p class="fine">Before paying, we check which state your device is in so that state’s age rule applies. Demo: no card is charged. In the live site, payment is handled securely by [Payment Provider] and Chalk &amp; Gold never sees your card. For entertainment only, not betting advice. ' + AGE_LINE + '</p></section></div></div>');
   }
 
-  // Free-pick alerts: the bell on a bettor's profile, for people who don't subscribe.
-  function notifyBtn(b, u) {
-    const on = !!(u && (u.notifyFree || []).indexOf(b.handle) >= 0 && !u.alertsOff);
-    return '<button type="button" class="btn ' + (on ? 'btn-line' : 'btn-quiet') + ' btn-block notify-btn" aria-pressed="' + on + '" data-act="notify-free" data-h="' + esc(b.handle) + '">' + I.bell(18) +
-      (on ? ' Free-pick alerts on' : ' Email me free picks') + '</button><div class="muted" style="font-size:12px">' + (on ? 'You get an email when ' + esc(b.handle) + ' posts a free slip. Tap to turn off.' : 'Not ready to subscribe? Get an email when ' + esc(b.handle) + ' posts a free pick.') + '</div>';
+  // Follow (free) and, for followers only, the bell: an email when this bettor posts a free pick. Optional,
+  // since we're a website and can't send phone notifications yet.
+  function follows(u, h) { return !!u && ((u.follows || []).indexOf(h) >= 0 || (u.notifyFree || []).indexOf(h) >= 0); }
+  function bellOn(u, h) { return !!u && (u.notifyFree || []).indexOf(h) >= 0 && !u.alertsOff; }
+  function followRow(b, u) {
+    const f = follows(u, b.handle), bell = bellOn(u, b.handle);
+    return '<div class="follow-row"><button type="button" class="btn ' + (f ? 'btn-line' : 'btn-quiet') + ' follow-btn" aria-pressed="' + f + '" data-act="follow" data-h="' + esc(b.handle) + '">' + (f ? I.check(16) + ' Following' : I.plus(16) + ' Follow · free') + '</button>' +
+      (f ? '<button type="button" class="bell-btn' + (bell ? ' on' : '') + '" aria-pressed="' + bell + '" aria-label="' + (bell ? 'Email alerts on. Tap to turn off' : 'Get an email when ' + esc(b.handle) + ' posts a free pick') + '" title="' + (bell ? 'Email alerts on' : 'Email alerts off') + '" data-act="notify-free" data-h="' + esc(b.handle) + '">' + I.bell(20) + '</button>' : '') + '</div>' +
+      '<div class="muted" style="font-size:12px">' + (!f ? 'Follow to see ' + esc(b.handle) + '’s free picks in your Following feed.' : bell ? 'You get an email when ' + esc(b.handle) + ' posts a free pick. Tap the bell to stop.' : 'Tap the bell to get an email when ' + esc(b.handle) + ' posts a free pick.') + '</div>';
   }
   function freeAlertList(u) {
-    const list = (u.notifyFree || []).filter((h) => S.bettor(h) && !S.isSubscribed(h));
+    const list = (u.follows || []).concat(u.notifyFree || []).filter((h, i, a) => a.indexOf(h) === i && S.bettor(h) && !S.isSubscribed(h));
     if (!list.length) return '';
-    return '<section class="panel alert-panel"><div><div style="font-weight:700">Free-pick alerts</div><div class="muted" style="font-size:13px">Bettors you get free-pick emails from without subscribing.</div></div>' +
-      list.map((h) => '<div class="alert-row small"><a href="#/u/' + esc(h) + '" style="display:flex;align-items:center;gap:10px;font-weight:600">' + U.avatar(S.bettor(h), 32) + esc(h) + '</a>' + alertSwitch(!u.alertsOff, 'notify-free', h, 'Free-pick emails from ' + h) + '</div>').join('') + '</section>';
+    return '<section class="panel alert-panel"><div><div style="font-weight:700">Following</div><div class="muted" style="font-size:13px">Bettors you follow for free. Turn on the switch to get an email when they post a free pick.</div></div>' +
+      list.map((h) => '<div class="alert-row small"><a href="#/u/' + esc(h) + '" style="display:flex;align-items:center;gap:10px;font-weight:600;flex:1;min-width:0">' + U.avatar(S.bettor(h), 32) + esc(h) + '</a><button type="button" class="btn btn-quiet btn-sm" data-act="follow" data-h="' + esc(h) + '">Unfollow</button>' + alertSwitch(bellOn(u, h), 'notify-free', h, 'Free-pick emails from ' + h) + '</div>').join('') + '</section>';
   }
 
   // New-slip email alerts: one switch for all, plus a per-bettor switch on each subscription card.
@@ -550,7 +554,7 @@
     const on = !u.alertsOff;
     const unconfirmed = API.on() && u.emailVerified === false;
     return '<section class="panel alert-panel"><div class="alert-row"><div><div style="font-weight:700">Email me when they post</div><div class="muted" style="font-size:13px">' +
-      (on ? 'You get an email at ' + esc(u.email || 'your email') + ' when a bettor you subscribe to or get free-pick alerts from posts. Slips posted close together come in one email.' : 'New-slip emails are off.') + '</div></div>' +
+      (on ? 'You get an email at ' + esc(u.email || 'your email') + ' when a bettor you subscribe to posts, or a bettor you follow posts a free pick (with their bell on). Slips posted close together come in one email.' : 'New-slip emails are off.') + '</div></div>' +
       alertSwitch(on, 'alerts-all', '', 'Email me when bettors I subscribe to post') + '</div>' +
       (on && unconfirmed ? '<div class="banner" style="font-size:13px">Confirm your email first. Alerts only go to confirmed addresses. <button class="btn btn-line btn-sm" data-act="resend-confirm">Send the link again</button></div>' : '') + '</section>';
   }
@@ -1584,10 +1588,16 @@
       U.toast((el.dataset.mode === 'resub' ? 'Resubscribed to ' : 'Subscribed to ') + h);
       if (el.dataset.mode === 'resub') rerender(); else render();
     },
+    follow: (el) => {
+      const u = me(), h = el.dataset.h;
+      if (!u) { go('#/login?next=' + encodeURIComponent('#/u/' + h)); return; }
+      const on = !follows(u, h);
+      S.follow(h, on).then(() => { U.toast(on ? 'Following ' + h + '. Tap the bell to get emails too.' : 'Unfollowed ' + h + '.'); rerender(); }).catch((e) => U.toast(e.message));
+    },
     'notify-free': (el) => {
       const u = me(), h = el.dataset.h;
       if (!u) { go('#/login?next=' + encodeURIComponent('#/u/' + h)); return; }
-      const on = !((u.notifyFree || []).indexOf(h) >= 0 && !u.alertsOff);
+      const on = !bellOn(u, h);
       S.notifyFree(h, on).then(() => { U.toast(on ? 'You’ll get an email when ' + h + ' posts a free pick.' + (u.emailVerified === false ? ' Confirm your email first.' : '') : 'Free-pick emails from ' + h + ' are off.'); rerender(); }).catch((e) => U.toast(e.message));
     },
     'alerts-all': () => { const u = me(); const off = !u.alertsOff; S.updateUser(u.username, { alertsOff: off }); U.toast(off ? 'New-slip emails are off.' : 'New-slip emails are on.'); rerender(); },

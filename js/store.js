@@ -124,6 +124,8 @@
         const u = s.users.find((x) => x.username === b.handle);
         if (u && u.role === 'bettor') b.verified = u.verify === 'verified';
         if (u && u.banned) b.banned = true;
+        // Followers: a made-up base for the demo bettors, plus demo accounts that follow them.
+        b.followers = (b.followers != null ? b.followers : Math.round((b.subs || 0) * 2.6)) + s.users.filter((x) => (x.follows || []).concat(x.notifyFree || []).indexOf(b.handle) >= 0).length;
         return b;
       }).filter((b) => !b.banned);
     },
@@ -252,8 +254,15 @@
 
     // ---------- reports & admin ----------
     report(r) { const s = load(); const u = S.user(); s.reports.push(Object.assign({ id: 'r' + Date.now().toString(36), by: u ? u.username : 'guest', at: Date.now(), status: 'open' }, r)); save(); },
+    follow(handle, on) {
+      const u = S.user(); if (!u) return Promise.reject(new Error('Log in first.'));
+      u.follows = (u.follows || []).concat(u.notifyFree || []).filter((h, i, a) => h !== handle && a.indexOf(h) === i);
+      if (on) u.follows.push(handle); else u.notifyFree = (u.notifyFree || []).filter((h) => h !== handle);
+      save(); return Promise.resolve(u);
+    },
     notifyFree(handle, on) {
       const u = S.user(); if (!u) return Promise.reject(new Error('Log in first.'));
+      if (on && (u.follows || []).indexOf(handle) < 0) u.follows = (u.follows || []).concat(handle);
       u.notifyFree = (u.notifyFree || []).filter((h) => h !== handle); if (on) { u.notifyFree.push(handle); u.alertMute = (u.alertMute || []).filter((h) => h !== handle); u.alertsOff = false; }
       save(); return Promise.resolve(u);
     },

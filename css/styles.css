@@ -557,3 +557,13 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .read-spin { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid var(--gold-dim); border-top-color: var(--gold); animation: read-spin .8s linear infinite; }
 @keyframes read-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .read-spin { animation-duration: 2.4s; } }
+
+/* Follow + bell on a bettor's profile */
+.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stats.four .stat-n { font-size: clamp(16px, 4.6vw, 22px); }
+.stats.four .stat-l { font-size: 11px; }
+.follow-row { display: flex; gap: 8px; width: 100%; }
+.follow-btn { flex: 1; }
+.bell-btn { flex: none; width: 48px; border-radius: 999px; border: 1px solid var(--gold-dim); background: transparent; color: var(--ink-2); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.bell-btn:hover { border-color: var(--gold); color: var(--ink); }
+.bell-btn.on { background: var(--gold); border-color: var(--gold); color: #000; }

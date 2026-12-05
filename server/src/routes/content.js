@@ -11,7 +11,7 @@ import express from 'express';
 import { db, save, put, del, newId, findUser } from '../db.js';
 import { requireUser, requireAdmin, currentUser, endAllSessions, endSession, hashPassword } from '../auth.js';
 import { checkText } from '../moderation.js';
-import { publicMe, TERMS_VERSION } from './accounts.js';
+import { publicMe, TERMS_VERSION, followsOf } from './accounts.js';
 import { firstNewRenewal } from './bettors.js';
 import { stripe } from '../stripe.js';
 import { sendMail, mailMode } from '../mailer.js';
@@ -64,10 +64,12 @@ function liveBettors(viewer) {
   const subsCount = {};
   for (const s of Object.values(db().subscriptions)) if (LIVE.includes(s.status)) subsCount[s.handle] = (subsCount[s.handle] || 0) + 1;
   const records = bettorRecords();
+  const followers = {};
+  for (const f of Object.values(db().users)) if (!f.banned && !f.test) for (const h of followsOf(f)) followers[h] = (followers[h] || 0) + 1;
   return Object.values(db().users).filter((u) => u.role === 'bettor' && !u.banned && !(db().bettors[u.username] || {}).closed && (!u.test || seesTest(viewer))).map((u) => {
     const p = db().profiles[u.username] || {}, pay = db().bettors[u.username] || {};
     return { handle: u.username, initials: u.username.slice(0, 2).toUpperCase(), avBg: '#3A2F12', avFg: '#E8C963',
-      bio: p.bio || '', sports: p.sports || [], photo: p.photo || '', price: pay.price || p.price || 10, subs: subsCount[u.username] || 0,
+      bio: p.bio || '', sports: p.sports || [], photo: p.photo || '', price: pay.price || p.price || 10, subs: subsCount[u.username] || 0, followers: followers[u.username] || 0,
       verified: u.verify === 'verified', founding: u.founding > 0 ? u.founding : 0, ...(records[u.username] || emptyRecord()), serverRecord: true,
       test: !!u.test, joined: new Date(u.created).toISOString().slice(0, 10), isNew: u.created > Date.now() - 30 * D, canCharge: !!pay.transfersActive };
   });
