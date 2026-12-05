@@ -6,6 +6,7 @@ import { config } from '../config.js';
 import { db, save } from '../db.js';
 import { requireUser } from '../auth.js';
 import { rgLimit } from './content.js';
+import { trialEligible, TRIAL_DAYS } from '../referrals.js';
 
 export const fans = Router();
 
@@ -47,6 +48,7 @@ fans.post('/checkout', requireUser, async (req, res) => {
   }
 
   const customer = await ensureCustomer(req.user);
+  const trial = trialEligible(req.user); // invited friend: first week free
   const session = await stripe.checkout.sessions.create({
     ui_mode: 'hosted_page', // Stripe-hosted page (SDK 21+ name; older SDKs use 'hosted')
     mode: 'subscription',
@@ -56,7 +58,8 @@ fans.post('/checkout', requireUser, async (req, res) => {
     subscription_data: {
       application_fee_percent: config.feePercent, // we keep 20%, the bettor gets the rest
       transfer_data: { destination: b.accountId },  // destination charge: Chalk & Gold is the seller of record
-      metadata: { chalkngold_handle: handle, chalkngold_user: req.user.username },
+      metadata: { chalkngold_handle: handle, chalkngold_user: req.user.username, ...(trial ? { chalkngold_trial: 'referral' } : {}) },
+      ...(trial ? { trial_period_days: TRIAL_DAYS, trial_settings: { end_behavior: { missing_payment_method: 'cancel' } } } : {}),
     },
     // Settings from Checkout Studio:
     billing_address_collection: 'auto',

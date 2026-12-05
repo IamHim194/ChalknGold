@@ -78,7 +78,7 @@
     user() { const s = load(); return s.session ? s.users.find((u) => u.username === s.session) || null : null; },
     findUser(name) { const n = (name || '').toLowerCase(); return load().users.find((u) => u.username.toLowerCase() === n || u.email.toLowerCase() === n) || null; },
     nameTaken(lower) { return !!(S.findUser(lower) || SEED.BETTORS.some((b) => b.handle.toLowerCase() === lower)); },
-    async signUp({ username, email, password, birthday, state, role, terms }) {
+    async signUp({ username, email, password, birthday, state, role, terms, ref }) {
       if (!terms) throw new Error('Please agree to the Terms to continue.');
       if (!window.CNG_STATES.byCode(state)) throw new Error('Choose the state you live in.');
       if (window.CNG_MOD.ageFrom(birthday) < window.CNG_STATES.minAge(state)) throw new Error('You must be ' + window.CNG_STATES.minAge(state) + '+ to join from there.');
@@ -86,7 +86,7 @@
       if (S.nameTaken(username.toLowerCase())) throw new Error('That name is taken');
       if (s.users.some((u) => u.email.toLowerCase() === email.toLowerCase())) throw new Error('That email already has an account. Try logging in.');
       const salt = newSalt();
-      s.users.push({ username, email, salt, hash: await hash(password, salt), role, birthday, state, verify: 'none', strikes: 0, banned: false, created: Date.now(), termsVersion: window.CNG_LEGAL.CO.version, termsAt: Date.now() });
+      s.users.push({ username, email, salt, hash: await hash(password, salt), role, birthday, state, verify: 'none', strikes: 0, banned: false, created: Date.now(), termsVersion: window.CNG_LEGAL.CO.version, termsAt: Date.now(), ...(ref && S.findUser(ref) ? { referredBy: S.findUser(ref).username, refTrial: 7 } : {}) });
       if (role === 'bettor') s.profiles[username] = { bio: '', sports: [], price: 10, subs: 0 };
       s.session = username; save();
     },
@@ -186,7 +186,8 @@
       const s = load(); s.subs[u.username] = s.subs[u.username] || {};
       const prev = s.subs[u.username][handle];
       const now = Date.now();
-      s.subs[u.username][handle] = { status: 'active', price: prev && prev.renews > now ? prev.price : b.price, since: prev ? prev.since : now, renews: prev && prev.renews > now ? prev.renews : now + 30 * D };
+      const trial = u.refTrial && !prev ? u.refTrial : 0; if (u.refTrial) { const me = s.users.find((x) => x.username === u.username); if (me) delete me.refTrial; }
+      s.subs[u.username][handle] = { status: 'active', ...(trial ? { trial: now + trial * D } : {}), price: prev && prev.renews > now ? prev.price : b.price, since: prev ? prev.since : now, renews: trial ? now + trial * D : prev && prev.renews > now ? prev.renews : now + 30 * D };
       if (!prev || prev.renews <= now) { S.updateProfile(handle, { subs: (b.subs || 0) + 1 }); }
       save();
     },

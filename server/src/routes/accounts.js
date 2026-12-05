@@ -8,6 +8,7 @@ import { checkUsername, checkPassword, ageFrom, stateByCode, minAge } from '../m
 import { sendMail } from '../mailer.js';
 import { checkKey } from '../alerts.js';
 import { publicKey, cleanSub, MAX_DEVICES } from '../push.js';
+import { inviterFor, trialEligible, inviteStats, TRIAL_DAYS } from '../referrals.js';
 import { randomBytes, randomInt, createHash, timingSafeEqual } from 'node:crypto';
 
 export const accounts = Router();
@@ -18,7 +19,7 @@ const EMAIL_RE = /^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$/;
 export function publicMe(u) {
   if (!u) return null;
   const { username, email, role, birthday, state, verify, emailVerified, strikes, created, termsVersion, rg, books, lastLoc, idState, verifiedAt, seenAt } = u;
-  return { pushDevices: (u.pushSubs || []).length, twoFactor: !!u.twoFactor, alertsOff: !!u.alertsOff, alertMute: u.alertMute || [], notifyFree: u.notifyFree || [], follows: followsOf(u), username, email, role, birthday, state, verify: verify || 'none', emailVerified: !!emailVerified, strikes: strikes || 0, banned: false, created, termsVersion, rg: rg || {}, books: books || [], lastLoc, idState, verifiedAt, seenAt };
+  return { refTrial: trialEligible(u) ? TRIAL_DAYS : 0, referredBy: u.referredBy || null, pushDevices: (u.pushSubs || []).length, twoFactor: !!u.twoFactor, alertsOff: !!u.alertsOff, alertMute: u.alertMute || [], notifyFree: u.notifyFree || [], follows: followsOf(u), username, email, role, birthday, state, verify: verify || 'none', emailVerified: !!emailVerified, strikes: strikes || 0, banned: false, created, termsVersion, rg: rg || {}, books: books || [], lastLoc, idState, verifiedAt, seenAt };
 }
 
 // Break / self-exclusion message (same wording as the site).
@@ -62,6 +63,8 @@ accounts.post('/auth/signup', async (req, res) => {
   if (findUser(username)) return res.status(409).json({ error: 'That name is taken' });
   if (findUser(email)) return res.status(409).json({ error: 'That email already has an account. Try logging in.' });
   const u = { username, email, passHash, role, birthday, state, verify: 'none', emailVerified: false, strikes: 0, banned: false, created: Date.now(), termsVersion: TERMS_VERSION, termsAt: Date.now() };
+  const inviter = inviterFor(b.ref, username);
+  if (inviter) { u.referredBy = inviter.username; u.referredAt = Date.now(); }
   db().users[username] = u;
   if (role === 'bettor') { db().profiles[username] = { bio: '', sports: [], price: 10 }; u.bettorAt = Date.now(); claimFounding(u); }
   save();
@@ -104,6 +107,9 @@ accounts.post('/me/push/off', requireUser, (req, res) => {
   u.pushSubs = endpoint ? (u.pushSubs || []).filter((x) => x.endpoint !== endpoint) : [];
   save(); res.json({ me: publicMe(u) });
 });
+
+// ---------- invite a friend ----------
+accounts.get('/me/invites', requireUser, (req, res) => res.json(inviteStats(req.user)));
 
 // ---------- two-step login ----------
 // When it's on, the password alone isn't enough: a 6-digit code goes to the account's email and has to be typed in

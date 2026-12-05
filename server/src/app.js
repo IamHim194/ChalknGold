@@ -1,5 +1,6 @@
 // Express app (exported separately from index.js so tests can start it on any port).
 import express from 'express';
+import { TRIAL_DAYS } from './referrals.js';
 import { slipReaderOn } from './slipreader.js';
 import { dbFile } from './db.js';
 import { reportError } from './errors.js';
@@ -75,6 +76,25 @@ function bettorPage(req, res, next) {
   res.set('Cache-Control', 'no-cache').type('html').send(html);
 }
 app.get('/u/:handle', bettorPage);
+
+// Invite links: chalkngold.com/join/name. Same site, with a preview that says who invited you and about the free week.
+app.get('/join/:handle', (req, res, next) => {
+  const u = /^[\w.-]{2,30}$/.test(req.params.handle) ? findUser(req.params.handle) : null;
+  if (!u || u.banned) return next();
+  const url = `${config.appUrl}/join/${encodeURIComponent(u.username.toLowerCase())}`;
+  const title = `${u.username} invited you to ChalknGold`;
+  const desc = TRIAL_DAYS > 0 ? `Join with this link and your first subscription is free for ${TRIAL_DAYS} days. Follow bettors and see their picks before the game. 21+.` : 'Follow bettors and see their picks before the game. 21+.';
+  const keep = (v) => (m, pre) => pre + esc(v);
+  const html = indexHtml()
+    .replace('<head>', '<head>\n<base href="/">')
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`)
+    .replace(/(<link rel="canonical" href=")[^"]*/, keep(url))
+    .replace(/(<meta property="og:url" content=")[^"]*/, keep(url))
+    .replace(/(<meta (?:property="og|name="twitter):title" content=")[^"]*/g, keep(title))
+    .replace(/(<meta (?:property="og|name="twitter):description" content=")[^"]*/g, keep(desc))
+    .replace(/(<meta name="description" content=")[^"]*/, keep(desc));
+  res.set('Cache-Control', 'no-cache').type('html').send(html);
+});
 
 // During development the site may run on another port (APP_URL); allow only that origin, with cookies.
 app.use((req, res, next) => {

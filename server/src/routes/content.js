@@ -90,7 +90,7 @@ function mySubs(u) {
   for (const s of Object.values(db().subscriptions)) {
     if (s.username !== u.username) continue;
     const live = LIVE.includes(s.status) && !s.cancelAtPeriodEnd;
-    const rec = { status: live ? 'active' : 'canceled', price: Math.round((s.amount || 0) / 100), since: s.created || (s.currentPeriodEnd - 30 * D), renews: s.currentPeriodEnd, stripe: s.id };
+    const rec = { status: live ? 'active' : 'canceled', price: Math.round((s.amount || 0) / 100), since: s.created || (s.currentPeriodEnd - 30 * D), renews: s.currentPeriodEnd, stripe: s.id, ...(s.status === 'trialing' ? { trial: s.trialEnd || s.currentPeriodEnd } : {}) };
     const pend = (db().bettors[s.handle] || {}).pendingPrice;
     if (live && pend && s.amount < pend.price * 100) { rec.newPrice = pend.price; rec.newPriceFrom = firstNewRenewal(s, pend.effectiveAt); }
     // Several Stripe subscriptions to the same bettor over time: show the live one.

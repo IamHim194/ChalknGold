@@ -4,6 +4,7 @@ import { stripe } from '../stripe.js';
 import { config } from '../config.js';
 import { db, save, flag, findBettorByProduct, findUserByCustomer } from '../db.js';
 import { refreshAccountStatus } from './bettors.js';
+import { sendMail, esc } from '../mailer.js';
 
 export const webhooks = Router();
 const raw = express.raw({ type: 'application/json' });
@@ -22,11 +23,25 @@ async function syncSubscription(subOrId) {
     status: sub.status, priceId: item.price.id, amount: item.price.unit_amount,
     currentPeriodEnd: item.current_period_end * 1000, cancelAtPeriodEnd: !!sub.cancel_at_period_end,
   };
+  if (sub.trial_end) { rec.trialEnd = sub.trial_end * 1000; if (!user.trialUsed) user.trialUsed = sub.id; }
   save();
   return rec;
 }
 
 const subscriptionOf = (invoice) => { const s = invoice.parent?.subscription_details?.subscription; return !s ? null : typeof s === 'string' ? s : s.id; };
+
+// Email before a free week turns into a paid subscription, with the date, price and how to cancel.
+async function trialReminder(sub) {
+  const rec = await syncSubscription(sub);
+  const user = rec && db().users[rec.username];
+  if (!user || !user.email || user.email.endsWith('.invalid') || sub.status !== 'trialing' || sub.cancel_at_period_end) return;
+  const when = new Date(sub.trial_end * 1000).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'America/Chicago' });
+  const price = '$' + (rec.amount / 100).toFixed(2);
+  const link = `${config.appUrl}/#/subscriptions`;
+  await sendMail({ to: user.email, subject: `Your free week with ${rec.handle} ends ${when}`,
+    text: `Hi ${user.username},\n\nYour free week with ${rec.handle} ends on ${when}. After that you'll be charged ${price} a month until you cancel.\n\nTo keep it, do nothing. To cancel before you're charged: ${link}\n\nChalk & Gold`,
+    html: `<p>Hi ${esc(user.username)},</p><p>Your free week with <b>${esc(rec.handle)}</b> ends on <b>${esc(when)}</b>. After that you'll be charged <b>${price} a month</b> until you cancel.</p><p>To keep it, do nothing. <a href="${esc(link)}">Cancel before you're charged</a></p><p>Chalk &amp; Gold</p>` });
+}
 
 async function handle(event) {
   const o = event.data.object;
@@ -39,6 +54,9 @@ async function handle(event) {
     case 'customer.subscription.updated':
     case 'customer.subscription.deleted':
       await syncSubscription(o);
+      break;
+    case 'customer.subscription.trial_will_end': // Stripe sends this 3 days before a free week ends
+      await trialReminder(o);
       break;
     case 'invoice.paid':
       if (subscriptionOf(o)) await syncSubscription(subscriptionOf(o));
