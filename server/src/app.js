@@ -1,6 +1,7 @@
 // Express app (exported separately from index.js so tests can start it on any port).
 import express from 'express';
 import { slipReaderOn } from './slipreader.js';
+import { dbFile } from './db.js';
 import { config } from './config.js';
 import { readFileSync } from 'node:fs';
 import { db, save, findUser } from './db.js';
@@ -99,7 +100,7 @@ app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next
 app.use('/api', content); // has its own larger body limit for photos, so it runs before the default parser
 app.use(express.json({ limit: '20kb' }));
 
-app.get('/api/health', (req, res) => res.json({ ok: true, mode: /_live_/.test(config.stripeKey) ? 'live' : 'test', version: (process.env.RAILWAY_GIT_COMMIT_SHA || 'local').slice(0, 7), slipReader: slipReaderOn(), appUrlOk: /^https:\/\/[^/]+$/.test(config.appUrl) || !config.production }));
+app.get('/api/health', (req, res) => res.json({ ok: true, mode: /_live_/.test(config.stripeKey) ? 'live' : 'test', version: (process.env.RAILWAY_GIT_COMMIT_SHA || 'local').slice(0, 7), slipReader: slipReaderOn(), dbOnVolume: !!process.env.RAILWAY_VOLUME_MOUNT_PATH && dbFile().startsWith(process.env.RAILWAY_VOLUME_MOUNT_PATH), appUrlOk: /^https:\/\/[^/]+$/.test(config.appUrl) || !config.production }));
 app.use('/api', accounts);
 app.use('/api/bettor', bettors);
 app.use('/api/fan', fans);
