@@ -7,6 +7,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { config } from './config.js';
 import { db, save } from './db.js';
 import { sendMail, esc } from './mailer.js';
+import { pushTo } from './push.js';
 
 const LIVE = ['active', 'trialing', 'past_due'];
 const DELAY = () => Number(process.env.ALERT_DELAY_MS ?? 90e3); // wait this long for more slips before sending
@@ -25,6 +26,23 @@ export function alertGroups(bettor) {
   return { subs, free };
 }
 export const alertList = (bettor) => alertGroups(bettor).subs;
+
+// Phone notifications go to the same people as emails, except they don't need a confirmed email or the email
+// switch on: turning notifications on for a device is the choice. Muting a bettor or taking a break still applies.
+const canPush = (u, bettor) => u && u.username !== bettor && !u.banned && (u.pushSubs || []).length &&
+  !(u.alertMute || []).includes(bettor) && !(u.rg && u.rg.until > Date.now());
+export function pushGroups(bettor) {
+  const subNames = new Set(Object.values(db().subscriptions).filter((s) => s.handle === bettor && hasAccess(s)).map((s) => s.username));
+  const subs = [...subNames].map((n) => db().users[n]).filter((u) => canPush(u, bettor));
+  const free = Object.values(db().users).filter((u) => !subNames.has(u.username) && (u.notifyFree || []).includes(bettor) && canPush(u, bettor));
+  return { subs, free };
+}
+export function pushMessage(bettor, slips, free) {
+  const n = slips.length, s = slips[0], live = slips.some((x) => x.live);
+  const title = (live ? '🔴 LIVE · ' : '') + bettor + (n === 1 ? ' posted a ' + (free ? 'free ' : '') + s.sport.toUpperCase() + (s.live ? ' live bet' : ' slip') : ' posted ' + n + (free ? ' free' : '') + ' slips');
+  const body = n === 1 ? s.legs.map((l) => l.pick + ' (' + String(l.odds).replace('-', '−') + ')').join(' · ') : 'Tap to see them before the game.';
+  return { title, body, url: '/#/u/' + encodeURIComponent(bettor), tag: 'slips-' + bettor };
+}
 
 // The per-user key in turn-off links. Random, stored on the user, so a link can't be guessed or forged.
 function alertKey(u) { if (!u.alertKey) { u.alertKey = randomBytes(18).toString('base64url'); save(); } return u.alertKey; }
@@ -81,6 +99,9 @@ async function flush(bettor) {
     try { await sendMail(alertEmail(u, bettor, list, n, isFree)); }
     catch (e) { console.error('alert email failed', u.username, e.message); }
   }
+  const pg = pushGroups(bettor);
+  const pushes = pg.subs.map((u) => [u, slips, false]).concat(freeSlips.length ? pg.free.map((u) => [u, freeSlips, true]) : []);
+  for (const [u, list, isFree] of pushes) await pushTo(u, pushMessage(bettor, list, isFree)).catch((e) => console.error('push failed', u.username, e.message));
 }
 
 // Called after a slip is saved. Live bets skip the wait (and send any slips already waiting with them).

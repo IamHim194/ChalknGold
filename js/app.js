@@ -572,6 +572,64 @@
       alertSwitch(on, 'alerts-all', '', 'Email me when bettors I subscribe to post') + '</div>' +
       (on && unconfirmed ? '<div class="banner" style="font-size:13px">Confirm your email first. Alerts only go to confirmed addresses. <button class="btn btn-line btn-sm" data-act="resend-confirm">Send the link again</button></div>' : '') + '</section>';
   }
+  // Phone notifications (web push): the same alerts as the emails, on this device. Live site only.
+  ui.push = { on: false, checked: false };
+  const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const installed = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  function pushState() {
+    if (!S.live || !S.pushKey) return 'demo';
+    if (isIOS() && !installed()) return 'ios-install';
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'nosupport';
+    if (Notification.permission === 'denied') return 'denied';
+    return ui.push.on ? 'on' : 'off';
+  }
+  function phonePanel(u) {
+    const st = pushState();
+    if (st === 'demo' || u.alertsOff) return '';
+    const msg = {
+      'ios-install': 'On iPhone, add ChalknGold to your Home Screen first: tap Share, then <b>Add to Home Screen</b>. Open ChalknGold from the Home Screen and turn this on there.',
+      nosupport: 'This browser can’t show notifications. Try Chrome, Edge, Firefox or Safari.',
+      denied: 'Notifications are blocked for this site. Allow them in your browser or phone settings, then come back.',
+      on: 'On for this device. You get a notification when they post, along with the email.',
+      off: 'Get a notification on this phone or computer when they post, along with the email.'
+    }[st];
+    const btn = st === 'on' ? '<button type="button" class="btn btn-quiet btn-sm" data-act="push-off">Turn off</button>'
+      : st === 'off' ? '<button type="button" class="btn btn-gold btn-sm" data-act="push-on">Turn on</button>' : '';
+    const others = (u.pushDevices || 0) - (st === 'on' ? 1 : 0);
+    return '<section class="panel alert-panel"><div class="alert-row"><div><div style="font-weight:700">Phone notifications</div><div class="muted" style="font-size:13px">' + msg +
+      (others > 0 ? ' Also on ' + others + ' other device' + (others > 1 ? 's' : '') + '.' : '') + '</div></div>' + btn + '</div></section>';
+  }
+  const b64 = (s) => { const p = '='.repeat((4 - s.length % 4) % 4), raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); };
+  async function pushReg() { return navigator.serviceWorker.register('/sw.js'); }
+  async function pushCheck() {
+    if (!S.live || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    try { const reg = await pushReg(); const sub = await reg.pushManager.getSubscription(); const on = !!sub && Notification.permission === 'granted';
+      const was = ui.push.on; ui.push = { on, checked: true };
+      if (sub && on && me()) S.pushSave(sub.toJSON()).catch(() => {}); // keep the server's copy fresh (keys can rotate)
+      if (was !== on) rerender(); } catch (e) { /* no service worker (private window etc.) */ }
+  }
+  async function pushOn() {
+    if (pushState() !== 'off' || ui.push.busy) { rerender(); return; }
+    ui.push.busy = true; U.toast('Turning on notifications…');
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { U.toast(perm === 'denied' ? 'Notifications are blocked. Allow them in settings to turn this on.' : 'No problem. Turn it on anytime.'); rerender(); return; }
+      const reg = await pushReg(); await navigator.serviceWorker.ready;
+      const key = await S.pushKey();
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await Promise.race([reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) }),
+        new Promise((r, j) => setTimeout(() => j(new Error('Your browser’s notification service didn’t answer. Try again in a minute.')), 20000))]);
+      await S.pushSave(sub.toJSON());
+      ui.push.on = true; U.toast('Phone notifications are on for this device.'); rerender();
+    } catch (e) { U.toast('Couldn’t turn on notifications here. ' + (e && e.message ? e.message : '')); rerender(); }
+    finally { ui.push.busy = false; }
+  }
+  async function pushOff() {
+    try { const reg = await pushReg(); const sub = await reg.pushManager.getSubscription();
+      if (sub) { await S.pushOff(sub.endpoint).catch(() => {}); await sub.unsubscribe(); }
+      ui.push.on = false; U.toast('Phone notifications are off for this device.'); rerender();
+    } catch (e) { U.toast('Couldn’t turn that off. Try again.'); }
+  }
   function alertRow(u, h) {
     if (u.alertsOff) return '';
     const on = (u.alertMute || []).indexOf(h) < 0;
@@ -633,7 +691,7 @@
     }
     const anyAccess = handles.some((h) => subs[h].status === 'active' || subs[h].renews > Date.now());
     return shell('subs', '<div class="page narrow r">' + creator + '<div class="page-head"><div><h1 class="title">Subscriptions</h1><div class="subtitle">' + n + ' active · ' + U.money(total) + '/month</div></div><div style="display:flex;gap:8px;flex-wrap:wrap">' + (API.on() && u.role !== 'bettor' ? '<button class="btn btn-line btn-sm" data-act="portal">Manage billing</button>' : '') + '<a class="btn btn-line btn-sm" href="#/discover">Find more bettors</a></div></div>' +
-      (anyAccess || freeAlertList(u) ? alertPanel(u) : '') + freeAlertList(u) +
+      (anyAccess || freeAlertList(u) ? alertPanel(u) + phonePanel(u) : '') + freeAlertList(u) +
       (handles.length ? '<div class="grid-cards">' + cards + '</div>' : '<div class="panel empty"><p style="margin:0">You’re not subscribed to anyone yet.</p><a class="btn btn-gold" href="#/discover">Discover bettors</a></div>') + '</div>');
   }
 
@@ -1683,6 +1741,8 @@
     'post-vis': (el) => { ui.post.visibility = el.dataset.v; rerender(); },
     'post-read': () => readPost(),
     'login-again': () => render(),
+    'push-on': () => pushOn(),
+    'push-off': () => pushOff(),
     '2fa-toggle': () => {
       const u = me(); if (!S.setTwoFactor) { U.toast('Two-step login works on the live site.'); return; }
       const on = !u.twoFactor;
@@ -1947,5 +2007,5 @@
     if (m) setTimeout(() => U.toast(m[1] === 'off' ? 'New-slip emails are off. Turn them back on here anytime.' : m[1] === 'muted' ? 'No more emails about ' + decodeURIComponent(m[2] || 'that bettor') + '.' : 'That link didn’t work. You can change emails here after logging in.'), 300); }
   if (/[?&]email=expired/.test(location.hash)) setTimeout(() => U.toast('That link expired. Log in and we’ll send a new one.'), 300);
   window.addEventListener('hashchange', render);
-  S.seedAccounts().then(render);
+  S.seedAccounts().then(() => { render(); pushCheck(); });
 })();

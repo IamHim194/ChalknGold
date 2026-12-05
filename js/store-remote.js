@@ -64,6 +64,9 @@
     async logIn(name, password) { const r = await api('/api/auth/login', { name, password }); if (r.twoFactor) return r; mem.me = r.me; await refresh(true); return r.me; },
     // Two-step login: the code emailed after the password.
     async logInCode(ticket, code) { const r = await api('/api/auth/login/code', { ticket, code }); mem.me = r.me; await refresh(true); return r.me; },
+    async pushKey() { const r = await api('/api/push/key'); return r.key; },
+    async pushSave(subscription) { const r = await api('/api/me/push', { subscription }); if (r && r.me) mem.me = r.me; return r; },
+    async pushOff(endpoint) { const r = await api('/api/me/push/off', { endpoint }); if (r && r.me) mem.me = r.me; return r; },
     async setTwoFactor(on, password) { const r = await api('/api/me/2fa', { on, password }); mem.me = r.me; return r.me; },
     logOut() { mem.me = null; mem.subs = {}; mem.chat = {}; after(api('/api/auth/logout', {})); },
     async forgot(email) { await api('/api/auth/forgot', { email }); },

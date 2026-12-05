@@ -46,6 +46,9 @@ app.get('/js/config.js', (req, res) => res.type('application/javascript').set('C
 // maxAge 0: browsers re-check each time (cheap with ETags), so updates show right away.
 for (const dir of ['css', 'js', 'brand']) app.use('/' + dir, express.static(site + dir, { maxAge: 0 }));
 app.get('/', (req, res) => res.set('Cache-Control', 'no-cache').sendFile(site + 'index.html'));
+// Installable site + notifications: the service worker must be served from the top of the site.
+app.get('/sw.js', (req, res) => res.set({ 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' }).type('application/javascript').sendFile(site + 'sw.js'));
+app.get('/manifest.webmanifest', (req, res) => res.set('Cache-Control', 'no-cache').type('application/manifest+json').sendFile(site + 'manifest.webmanifest'));
 
 // Bettor share links: chalkngold.com/u/SharpSam (and the short chalkngold.com/sharpsam) open that bettor's profile.
 // The page is the normal site with the link preview (X, iMessage, Discord...) filled in for that bettor.

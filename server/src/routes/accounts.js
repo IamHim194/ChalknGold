@@ -7,6 +7,7 @@ import { hashPassword, checkPasswordHash, startSession, endSession, endAllSessio
 import { checkUsername, checkPassword, ageFrom, stateByCode, minAge } from '../moderation.js';
 import { sendMail } from '../mailer.js';
 import { checkKey } from '../alerts.js';
+import { publicKey, cleanSub, MAX_DEVICES } from '../push.js';
 import { randomBytes, randomInt, createHash, timingSafeEqual } from 'node:crypto';
 
 export const accounts = Router();
@@ -17,7 +18,7 @@ const EMAIL_RE = /^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$/;
 export function publicMe(u) {
   if (!u) return null;
   const { username, email, role, birthday, state, verify, emailVerified, strikes, created, termsVersion, rg, books, lastLoc, idState, verifiedAt, seenAt } = u;
-  return { twoFactor: !!u.twoFactor, alertsOff: !!u.alertsOff, alertMute: u.alertMute || [], notifyFree: u.notifyFree || [], follows: followsOf(u), username, email, role, birthday, state, verify: verify || 'none', emailVerified: !!emailVerified, strikes: strikes || 0, banned: false, created, termsVersion, rg: rg || {}, books: books || [], lastLoc, idState, verifiedAt, seenAt };
+  return { pushDevices: (u.pushSubs || []).length, twoFactor: !!u.twoFactor, alertsOff: !!u.alertsOff, alertMute: u.alertMute || [], notifyFree: u.notifyFree || [], follows: followsOf(u), username, email, role, birthday, state, verify: verify || 'none', emailVerified: !!emailVerified, strikes: strikes || 0, banned: false, created, termsVersion, rg: rg || {}, books: books || [], lastLoc, idState, verifiedAt, seenAt };
 }
 
 // Break / self-exclusion message (same wording as the site).
@@ -88,6 +89,20 @@ accounts.post('/auth/login', async (req, res) => {
   if (u.twoFactor) return res.json(await sendLoginCode(u));
   startSession(res, u, req);
   res.json({ me: publicMe(u) });
+});
+
+// ---------- phone notifications (web push) ----------
+accounts.get('/push/key', (req, res) => res.json({ key: publicKey() }));
+accounts.post('/me/push', requireUser, (req, res) => {
+  const u = req.user, sub = cleanSub(req.body?.subscription);
+  if (!sub) return res.status(400).json({ error: 'Your browser didn’t give a valid notification subscription. Try again.' });
+  u.pushSubs = [sub, ...(u.pushSubs || []).filter((x) => x.endpoint !== sub.endpoint)].slice(0, MAX_DEVICES);
+  save(); res.json({ me: publicMe(u) });
+});
+accounts.post('/me/push/off', requireUser, (req, res) => {
+  const u = req.user, endpoint = String(req.body?.endpoint || '');
+  u.pushSubs = endpoint ? (u.pushSubs || []).filter((x) => x.endpoint !== endpoint) : [];
+  save(); res.json({ me: publicMe(u) });
 });
 
 // ---------- two-step login ----------
