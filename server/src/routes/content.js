@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { MARKETS, buildPick, bettorGradeError, setFinal, scoreState } from '../grading.js';
 import { queueSlipAlert } from '../alerts.js';
+import { backupNow, backupState, listBackups } from '../backup.js';
 import { readSlip, slipReaderOn, ReadError, readsLeft } from '../slipreader.js';
 import { Router } from 'express';
 import { config } from '../config.js';
@@ -347,6 +348,17 @@ content.post('/rg/break', requireUser, async (req, res) => {
 });
 
 // ---------- admin ----------
+// Backups: status, and a download of a fresh copy (keep one somewhere other than the server).
+content.get('/admin/backups', requireAdmin, (req, res) => {
+  const list = listBackups();
+  res.json({ last: list[0]?.at || 0, count: list.length, error: backupState.error });
+});
+content.get('/admin/backup', requireAdmin, (req, res) => {
+  try {
+    const file = backupNow(Date.now(), new Date().toISOString().slice(11, 19).replace(/:/g, '-'));
+    res.download(file, 'chalkngold-backup-' + new Date().toISOString().slice(0, 10) + '.db');
+  } catch (e) { console.error('Backup download failed', e.message); bad(res, 'Couldn’t make a backup: ' + e.message, 500); }
+});
 content.post('/admin/reports/:id', requireAdmin, (req, res) => {
   const r = db().reports[req.params.id];
   if (!r) return bad(res, 'Report not found.', 404);

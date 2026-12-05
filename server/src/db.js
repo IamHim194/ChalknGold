@@ -84,6 +84,10 @@ export function del(coll, id) {
   last.delete(coll + '\u0000' + id);
 }
 
+// Copies the whole database into one new file (a consistent snapshot, safe while the server runs).
+export const dbFile = () => FILE;
+export function snapshotTo(path) { db(); sql.prepare('VACUUM INTO ?').run(path); }
+
 export function reset() {
   db(); sql.exec('DELETE FROM docs'); last.clear();
   for (const c of ALL) data[c] = {};
