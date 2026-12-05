@@ -579,3 +579,11 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .me-who > span { overflow: hidden; text-overflow: ellipsis; }
 .me-act { display: flex; align-items: center; gap: 8px; flex: none; }
 .bell-btn.sm { width: 38px; height: 38px; }
+
+/* Profit / ROI strip on bettor profiles */
+.profit-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; margin-top: 8px; border: 1px solid var(--gold-dim); border-radius: 12px; padding: 10px 0; text-align: center; }
+.profit-row > div + div { border-left: 1px solid var(--gold-dim); }
+.profit-row .k { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.profit-row b { font-size: 17px; font-family: 'Space Grotesk', Inter, sans-serif; }
+.profit-row b.up { color: var(--won); }
+.profit-row b.down { color: var(--lost); }

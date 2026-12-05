@@ -39,14 +39,23 @@ test('records: all-time, this month, 90 days, last 5, ungraded, removed slips ig
   slip('r5', 'Ace', now - 120 * D, 'lost');              // older than 90 days
   slip('r6', 'Ace', now - 2 * D, 'pending');             // ungraded a day after the game
   slip('r7', 'Ace', now - 3600e3, 'pending');            // just started: not overdue yet
-  put('slips', 'r8', { ...db().slips.r1, id: 'r8', removed: true }); // taken down: doesn't count
+  put('slips', 'r8', { ...db().slips.r7, id: 'r8', removed: true }); // taken down before grading: doesn't count
   const r = bettorRecords(now).Ace;
   assert.deepEqual(r.record, { w: 2, l: 2, p: 1 });
   assert.equal(r.all.units, 0.41); // +0.91 -1 +0 +1.5 -1
+  assert.equal(r.all.roi, 10.2); // 0.41 units over 4 slips that won or lost
+  assert.equal(r.removed, 1);
   assert.equal(r.d90.w, 2); assert.equal(r.d90.l, 1); assert.equal(r.d90.units, 1.41);
   assert.equal(r.ungraded, 1);
   assert.equal(r.last5.length, 5);
   if (now - ms > 3 * 3600e3) { assert.deepEqual([r.month.w, r.month.l, r.month.p], [1, 1, 1]); assert.equal(r.month.units, -0.09); }
+});
+
+test('a graded slip that gets removed still counts, so removing can’t hide a loss', () => {
+  slip('b1', 'Bee', Date.now() - 2 * D, 'won');
+  put('slips', 'b2', { id: 'b2', bettor: 'Bee', sport: 'nba', kind: 'straight', legs: [{ pick: 'X', odds: '-110' }], stake: 50, startsAt: Date.now() - D, postedAt: Date.now() - 2 * D, visibility: 'free', result: 'lost', removed: true });
+  const r = bettorRecords().Bee;
+  assert.deepEqual(r.record, { w: 1, l: 1, p: 0 }); assert.equal(r.removed, 1);
 });
 
 test('monthStart is midnight New York time on the 1st', () => {

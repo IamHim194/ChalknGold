@@ -64,6 +64,17 @@
   const liveIn = (sl) => 'Live bet · posted ' + U.dur(sl.postedAt - sl.startsAt) + ' in';
   const liveBadge = '<span class="badge live" title="Bet placed during the game"><span class="lv-dot"></span>LIVE</span>';
   // Pregame vs live split of a bettor's record (only shown once they have graded live bets).
+  // Profit in flat units (every slip = 1 unit risked) and ROI, so fans can compare bettors on money, not just wins.
+  const fmtU = (n) => (n >= 0 ? '+' : '−') + Math.abs(n).toFixed(1) + 'u';
+  const fmtRoi = (n) => (n >= 0 ? '+' : '−') + Math.abs(n).toFixed(1) + '%';
+  function profitRow(b) {
+    const r = recordOf(b), units = (b.all && b.all.units) || 0;
+    const roi = b.all && b.all.roi != null ? b.all.roi : (r.w + r.l ? units / (r.w + r.l) * 100 : 0);
+    const mo = (b.month && b.month.units) || 0;
+    const cell = (k, v, n) => '<div><span class="k">' + k + '</span><b class="' + (n > 0 ? 'up' : n < 0 ? 'down' : '') + '">' + v + '</b></div>';
+    return '<div class="profit-row" title="Units: every slip counts as risking 1 unit, whatever the dollar stake. ROI: profit ÷ units risked.">' + cell('Profit', fmtU(units), units) + cell('ROI', fmtRoi(roi), roi) + cell('This month', fmtU(mo), mo) + '</div>' +
+      (b.removed ? '<div class="muted" style="font-size:12px;text-align:center">' + b.removed + ' slip' + (b.removed > 1 ? 's' : '') + ' removed by Chalk &amp; Gold for breaking the rules. Graded ones still count in this record.</div>' : '');
+  }
   function liveSplit(b) {
     let lv = b.serverRecord ? b.live : null;
     if (!lv) { lv = { w: 0, l: 0, p: 0 }; S.allSlips().forEach((x) => { if (x.bettor === b.handle && x.live && x.result !== 'pending') lv[{ won: 'w', lost: 'l', push: 'p' }[x.result]]++; }); }
@@ -416,7 +427,7 @@
     }).filter((x) => x.w + x.l > 0).sort((a, b) => b.rate - a.rate || b.units - a.units);
     const perBtns = [['month', 'This month'], ['d90', '90 days'], ['all', 'All time']].map(([k, l]) => '<button type="button" class="pill' + (k === per ? '' : ' chalk') + '" aria-pressed="' + (k === per) + '" data-act="lb-period" data-v="' + k + '">' + l + '</button>').join('');
     const label = (ui.lbSport === 'all' ? 'ALL' : U.sport(ui.lbSport).label.toUpperCase()) + ' · ' + (per === 'month' ? new Date().toLocaleDateString('en-US', { month: 'long' }).toUpperCase() : per === 'd90' ? 'LAST 90 DAYS' : 'ALL TIME');
-    return shell('leaders', '<div class="page narrow r"><div class="page-head"><div><h1 class="title">Leaderboard</h1><div class="subtitle">Ranked by win rate, then profit in units. Records are marked by bettors; automatic grading comes later.</div></div></div>' +
+    return shell('leaders', '<div class="page narrow r"><div class="page-head"><div><h1 class="title">Leaderboard</h1><div class="subtitle">Ranked by win rate, then profit in units. Moneyline, spread and over/under picks are graded automatically from final scores.</div></div></div>' +
       '<div style="display:flex;flex-direction:column;gap:14px;margin-bottom:20px">' + sportChips(ui.lbSport, 'lb-sport') + '<div class="pills">' + perBtns + '</div></div>' +
       '<div style="display:flex;justify-content:space-between;color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.8px;margin:0 4px 10px"><span>TOP ' + esc(label) + '</span><span>WIN % · PROFIT</span></div>' +
       '<div style="display:flex;flex-direction:column;gap:10px">' + (rows.length ? rows.map((x, i) => '<a class="lb-row' + (i === 0 ? ' top1' : '') + '" href="#/u/' + esc(x.b.handle) + '"><span class="lb-rank">' + (i + 1) + '</span>' + U.avatar(x.b, 44) + '<div style="flex:1;min-width:0">' + rowName(x.b, 16) + '<div class="muted" style="font-size:13px">' + x.w + '–' + x.l + (per === 'month' ? ' this month' : per === 'd90' ? ' in 90 days' : ' all time') + '</div></div><div style="text-align:right"><div class="display gold" style="font-weight:700;font-size:20px">' + x.rate + '%</div><div style="font-size:13px;color:' + (x.units >= 0 ? 'var(--won)' : 'var(--lost)') + '">' + (x.units >= 0 ? '+' : '') + x.units.toFixed(1) + 'u</div></div></a>').join('') : (launching() && ui.lbSport === 'all' ? launchPanel(true) : '<div class="panel empty">No graded slips for this sport yet.</div>')) + '</div></div>');
@@ -449,7 +460,7 @@
       '<div class="pills" style="justify-content:center">' + (b.sports.length ? b.sports.map((s) => '<span style="display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;border:1px solid var(--gold);font-size:13px;font-weight:600">' + U.sportIcon(s, 14) + esc(U.sport(s).label) + '</span>').join('') : '<span class="muted" style="font-size:13px">No sports picked yet</span>') + '</div>' +
       '<p class="bio">' + esc(b.bio || (owner ? 'Add a short bio so fans know what you bet on.' : '')) + '</p>' +
       '<div class="stats four" style="margin-top:12px"><div><div class="stat-n">' + r.w + '–' + r.l + '</div><div class="stat-l">Record</div></div><div><div class="stat-n">' + r.rate + '%</div><div class="stat-l">Win rate</div></div><div><div class="stat-n">' + U.short(b.subs) + '</div><div class="stat-l">Subscribers</div></div><div><div class="stat-n">' + U.short(b.followers || 0) + '</div><div class="stat-l">Followers</div></div></div>' +
-      liveSplit(b) +
+      profitRow(b) + liveSplit(b) +
       '<div style="margin-top:12px;width:100%;display:flex;flex-direction:column;gap:8px;align-items:center">' + cta + '</div>' +
       (!owner ? '<button class="link-btn" data-act="report" data-kind="profile" data-target="' + esc(b.handle) + '" data-handle="' + esc(b.handle) + '">Report profile</button>' : '') +
       '</aside>';
@@ -474,8 +485,10 @@
         '<div class="kv"><span class="k">Monthly price</span><span>' + U.money(b.price) + '</span></div>' +
         '<div class="kv"><span class="k">ID verified</span><span>' + (b.verified ? 'Yes' : 'Not yet') + '</span></div>' +
         '<div class="kv"><span class="k">Profit this month</span><span>' + (b.month.units >= 0 ? '+' : '') + b.month.units.toFixed(1) + ' units</span></div>' +
+        '<div class="kv"><span class="k">Profit all time</span><span>' + (b.all.units >= 0 ? '+' : '') + b.all.units.toFixed(1) + ' units</span></div>' +
+        (b.removed ? '<div class="kv"><span class="k">Slips removed for breaking rules</span><span>' + b.removed + '</span></div>' : '') +
         (b.ungraded ? '<div class="kv"><span class="k">Ungraded slips</span><span title="Games over a day ago that the bettor hasn’t marked yet">' + b.ungraded + '</span></div>' : '') +
-        '<div class="rule"></div><p class="muted" style="margin:0;font-size:13px;line-height:1.5">Bettors mark each slip Won, Lost or Push, and every result counts toward the public record. Grades are final. Profit is in flat units: every slip counts as 1 unit risked. Paid slips unlock for everyone after the game.</p></div>';
+        '<div class="rule"></div><p class="muted" style="margin:0;font-size:13px;line-height:1.5">Moneyline, spread and over/under picks are graded automatically from the final score; other picks are graded by the bettor. Every result counts toward the public record, grades are final, and bettors can’t delete a slip. If Chalk &amp; Gold removes a slip for breaking the rules, a graded result still counts. Profit is in flat units: every slip counts as 1 unit risked. ROI is profit divided by units risked. Paid slips unlock for everyone after the game.</p></div>';
     }
     return shell('', '<div class="page"><div class="cols">' + aside + '<main class="col-main"><nav class="tabs" aria-label="Profile sections">' + tabs + '</nav>' + content + '</main></div></div>');
   }
