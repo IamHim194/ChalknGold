@@ -139,7 +139,7 @@
         (u.role === 'fan' ? '<a href="#/me">' + I.user(18) + 'My profile</a>' : '') +
         (u.role === 'fan' && u.verify !== 'verified' ? '<a href="#/verify">' + I.shield(18) + 'Verify ID</a>' : '') +
         (u.role === 'admin' ? '<a href="#/admin">' + I.shield(18) + 'Admin panel</a>' : '') +
-        '<a href="#/subscriptions">' + I.star(18) + 'Subscriptions</a><a href="#/settings/books">My sportsbooks</a><a href="#/legal/responsible-gaming">Limits &amp; breaks</a><button data-act="logout">Log out</button>';
+        '<a href="#/subscriptions">' + I.star(18) + 'Subscriptions</a><a href="#/settings/books">My sportsbooks</a><a href="#/settings/security">' + I.shield(18) + 'Security' + (!u.twoFactor && (u.role !== 'fan') && S.live ? ' <span class="dot-inline" aria-label="recommended"></span>' : '') + '</a><a href="#/legal/responsible-gaming">Limits &amp; breaks</a><button data-act="logout">Log out</button>';
     } else {
       const notes = notifications();
       S.markSeen(); const d = btn.querySelector('.dot'); if (d) d.remove();
@@ -755,6 +755,25 @@
       '<div class="field"><label class="lab" for="rs-p">New password</label><input class="input" id="rs-p" type="password" autocomplete="new-password" required><div class="hint">8+ characters with a letter and a number</div></div>' +
       '<div class="hint bad" id="rs-err" role="alert"></div><button class="btn btn-gold btn-lg">Save password</button></form>');
   }
+  function codeForm(r, next) {
+    return '<form data-form="login-code" class="r" data-ticket="' + esc(r.ticket) + '" data-next="' + esc(next || '') + '"><h1 class="title" style="font-size:28px">Check your email</h1>' +
+      '<p class="muted" style="margin:0">We sent a 6-digit code to <b style="color:var(--ink)">' + esc(r.email) + '</b>. It works for 10 minutes.</p>' +
+      '<div class="field"><label class="lab" for="lc-code">Login code</label><input class="input code-input" id="lc-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" required></div>' +
+      '<div class="hint bad" id="lc-err" role="alert"></div><button class="btn btn-gold btn-lg">Log in</button>' +
+      '<p class="muted" style="font-size:13px;margin:0">No email? Check spam, or <button type="button" class="link-btn" style="color:var(--gold)" data-act="login-again">log in again</button> for a new code.</p></form>';
+  }
+  // Security: two-step login (a code by email after the password).
+  function viewSecurity() {
+    const u = me(); if (!u) return shell('', needLogin('#/settings/security'));
+    const on = !!u.twoFactor, pays = u.role === 'bettor' || u.role === 'admin';
+    return shell('', '<div class="page slim r"><div class="page-head"><div><h1 class="title">Security</h1><div class="subtitle">Keep your account safe.</div></div></div>' +
+      '<section class="panel" style="display:flex;flex-direction:column;gap:12px"><div class="alert-row"><div><div style="font-weight:700">Two-step login</div><div class="muted" style="font-size:13px">' +
+      (on ? 'On. When you log in, we email a 6-digit code to ' + esc(u.email) + ' and you type it in after your password.' : 'Off. Turn it on and logging in needs your password plus a code we email you, so a stolen password isn’t enough.') + '</div></div>' +
+      '<button type="button" class="switch" role="switch" aria-checked="' + on + '" aria-label="Two-step login" data-act="2fa-toggle"><span class="switch-knob"></span></button></div>' +
+      (!on && pays ? '<div class="banner warn" style="font-size:13px">' + I.shield(18) + '<div>' + (u.role === 'admin' ? 'You run the site. Turn this on.' : 'You get paid through Chalk &amp; Gold. We strongly recommend turning this on.') + '</div></div>' : '') +
+      '</section></div>');
+  }
+
   function viewLogin(params) {
     const form = '<form data-form="login" class="r" data-next="' + esc(params.next || '') + '"><h1 class="title" style="font-size:28px">Welcome back</h1>' +
       '<div class="field"><label class="lab" for="li-u">Username or email</label><input class="input" id="li-u" autocomplete="username" required></div>' +
@@ -1425,6 +1444,7 @@
     else if (a === 'settings' && b === 'profile') html = viewEditProfile();
     else if (a === 'settings' && b === 'price') html = viewPrice();
     else if (a === 'settings' && b === 'payouts') { html = viewPayouts(params); title = 'Payouts \u00b7 Chalk & Gold'; }
+    else if (a === 'settings' && b === 'security') { html = viewSecurity(); title = 'Security \u00b7 Chalk & Gold'; }
     else if (a === 'settings' && b === 'books') { html = viewBooks(); title = 'My sportsbooks \u00b7 Chalk & Gold'; }
     else if (a === 'verify') html = viewVerify(params);
     else if (a === 'invite') html = viewInvite();
@@ -1662,6 +1682,13 @@
     'leg-del': (el) => { ui.post.legs.splice(+el.dataset.i, 1); rerender(); },
     'post-vis': (el) => { ui.post.visibility = el.dataset.v; rerender(); },
     'post-read': () => readPost(),
+    'login-again': () => render(),
+    '2fa-toggle': () => {
+      const u = me(); if (!S.setTwoFactor) { U.toast('Two-step login works on the live site.'); return; }
+      const on = !u.twoFactor;
+      U.modal('<h2>' + (on ? 'Turn on two-step login' : 'Turn off two-step login') + '</h2><form data-form="2fa" data-on="' + (on ? '1' : '') + '" style="display:flex;flex-direction:column;gap:12px"><p class="muted" style="margin:0">' + (on ? 'After this, logging in needs your password and a code we email to ' + esc(u.email) + '.' : 'Logging in will only need your password.') + '</p><div class="field"><label class="lab" for="tf-p">Your password</label><input class="input" id="tf-p" type="password" autocomplete="current-password" required></div><div class="hint bad" id="tf-err" role="alert"></div><div class="modal-actions"><button type="button" class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-gold">' + (on ? 'Turn on' : 'Turn off') + '</button></div></form>', { label: 'Two-step login' });
+      const p = document.getElementById('tf-p'); if (p) p.focus();
+    },
     'post-live': (el) => { const v = !!el.dataset.v; if (!!ui.post.live === v) return; ui.post.live = v; ui.post.legs.forEach((l) => { l.gameId = ''; }); rerender(); },
     'edit-sport': (el) => { const s = ui.edit.sports, i = s.indexOf(el.dataset.v); if (i >= 0) s.splice(i, 1); else s.push(el.dataset.v); rerender(); },
     'edit-photo-rm': () => { ui.edit.photo = ''; rerender(); },
@@ -1821,7 +1848,18 @@
     e.preventDefault();
     if (kind === 'login') {
       const err = document.getElementById('li-err'); err.textContent = '';
-      try { await S.logIn(document.getElementById('li-u').value.trim(), document.getElementById('li-p').value); U.toast('Welcome back'); go(f.dataset.next || '#/'); }
+      try {
+        const r = await S.logIn(document.getElementById('li-u').value.trim(), document.getElementById('li-p').value);
+        if (r && r.twoFactor) { f.outerHTML = codeForm(r, f.dataset.next); const c = document.getElementById('lc-code'); if (c) c.focus(); return; }
+        U.toast('Welcome back'); go(f.dataset.next || '#/');
+      } catch (x) { err.textContent = x.message; }
+    } else if (kind === 'login-code') {
+      const err = document.getElementById('lc-err'); err.textContent = '';
+      try { await S.logInCode(f.dataset.ticket, document.getElementById('lc-code').value); U.toast('Welcome back'); go(f.dataset.next || '#/'); }
+      catch (x) { err.textContent = x.message; }
+    } else if (kind === '2fa') {
+      const err = document.getElementById('tf-err'); err.textContent = '';
+      try { const on = f.dataset.on === '1'; await S.setTwoFactor(on, document.getElementById('tf-p').value); U.closeModal(); U.toast(on ? 'Two-step login is on' : 'Two-step login is off'); render(); }
       catch (x) { err.textContent = x.message; }
     } else if (kind === 'forgot') {
       const msg = document.getElementById('fg-msg');

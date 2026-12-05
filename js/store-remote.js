@@ -61,7 +61,10 @@
     findUser(name) { const n = (name || '').toLowerCase(); return mem.users.find((u) => u.username.toLowerCase() === n || (u.email || '').toLowerCase() === n) || null; },
     nameTaken(lower) { return mem.bettors.some((b) => b.handle.toLowerCase() === lower); }, // the server makes the final call
     async signUp(data) { const r = await api('/api/auth/signup', data); mem.me = r.me; await refresh(true); },
-    async logIn(name, password) { const r = await api('/api/auth/login', { name, password }); mem.me = r.me; await refresh(true); return r.me; },
+    async logIn(name, password) { const r = await api('/api/auth/login', { name, password }); if (r.twoFactor) return r; mem.me = r.me; await refresh(true); return r.me; },
+    // Two-step login: the code emailed after the password.
+    async logInCode(ticket, code) { const r = await api('/api/auth/login/code', { ticket, code }); mem.me = r.me; await refresh(true); return r.me; },
+    async setTwoFactor(on, password) { const r = await api('/api/me/2fa', { on, password }); mem.me = r.me; return r.me; },
     logOut() { mem.me = null; mem.subs = {}; mem.chat = {}; after(api('/api/auth/logout', {})); },
     async forgot(email) { await api('/api/auth/forgot', { email }); },
     async resetPassword(token, password) { const r = await api('/api/auth/reset', { token, password }); mem.me = r.me; await refresh(true); return r.me; },

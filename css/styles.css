@@ -587,3 +587,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .profit-row b { font-size: 17px; font-family: 'Space Grotesk', Inter, sans-serif; }
 .profit-row b.up { color: var(--won); }
 .profit-row b.down { color: var(--lost); }
+
+/* Two-step login */
+.code-input { font-size: 24px; letter-spacing: .3em; text-align: center; font-family: 'Space Grotesk', Inter, sans-serif; }
+.dot-inline { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); margin-left: 6px; vertical-align: middle; }

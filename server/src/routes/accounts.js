@@ -7,6 +7,7 @@ import { hashPassword, checkPasswordHash, startSession, endSession, endAllSessio
 import { checkUsername, checkPassword, ageFrom, stateByCode, minAge } from '../moderation.js';
 import { sendMail } from '../mailer.js';
 import { checkKey } from '../alerts.js';
+import { randomBytes, randomInt, createHash, timingSafeEqual } from 'node:crypto';
 
 export const accounts = Router();
 export const TERMS_VERSION = '2026-12-02';
@@ -16,7 +17,7 @@ const EMAIL_RE = /^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$/;
 export function publicMe(u) {
   if (!u) return null;
   const { username, email, role, birthday, state, verify, emailVerified, strikes, created, termsVersion, rg, books, lastLoc, idState, verifiedAt, seenAt } = u;
-  return { alertsOff: !!u.alertsOff, alertMute: u.alertMute || [], notifyFree: u.notifyFree || [], follows: followsOf(u), username, email, role, birthday, state, verify: verify || 'none', emailVerified: !!emailVerified, strikes: strikes || 0, banned: false, created, termsVersion, rg: rg || {}, books: books || [], lastLoc, idState, verifiedAt, seenAt };
+  return { twoFactor: !!u.twoFactor, alertsOff: !!u.alertsOff, alertMute: u.alertMute || [], notifyFree: u.notifyFree || [], follows: followsOf(u), username, email, role, birthday, state, verify: verify || 'none', emailVerified: !!emailVerified, strikes: strikes || 0, banned: false, created, termsVersion, rg: rg || {}, books: books || [], lastLoc, idState, verifiedAt, seenAt };
 }
 
 // Break / self-exclusion message (same wording as the site).
@@ -84,7 +85,43 @@ accounts.post('/auth/login', async (req, res) => {
   if (u.banned) return res.status(403).json({ error: 'This account has been suspended.' });
   const rg = rgBlock(u); if (rg) return res.status(403).json({ error: rg });
   if (db().fails[key]) del('fails', key);
+  if (u.twoFactor) return res.json(await sendLoginCode(u));
   startSession(res, u, req);
+  res.json({ me: publicMe(u) });
+});
+
+// ---------- two-step login ----------
+// When it's on, the password alone isn't enough: a 6-digit code goes to the account's email and has to be typed in
+// within 10 minutes (5 tries). Codes are kept in memory only, hashed.
+const loginCodes = new Map(); // ticket -> { username, hash, expires, tries }
+const hashCode = (c) => createHash('sha256').update(String(c)).digest();
+const maskEmail = (e) => String(e || '').replace(/^(.)[^@]*(@.*)$/, (m, a, b) => a + '•••' + b);
+async function sendLoginCode(u) {
+  for (const [t, c] of loginCodes) if (c.expires < Date.now()) loginCodes.delete(t);
+  const code = String(randomInt(0, 1e6)).padStart(6, '0'), ticket = randomBytes(24).toString('base64url');
+  loginCodes.set(ticket, { username: u.username, hash: hashCode(code), expires: Date.now() + 10 * 60e3, tries: 0 });
+  await sendMail({ to: u.email, subject: `${code} is your Chalk & Gold login code`,
+    text: `Hi ${u.username},\n\nYour login code is ${code}\n\nIt works for 10 minutes. If you didn't just try to log in, someone has your password: reset it now from the login page.\n\nChalk & Gold` })
+    .catch((e) => console.error('login code email failed', e.message));
+  return { twoFactor: true, ticket, email: maskEmail(u.email) };
+}
+accounts.post('/auth/login/code', (req, res) => {
+  const ticket = String(req.body?.ticket || ''), code = String(req.body?.code || '').replace(/\D/g, '');
+  const c = loginCodes.get(ticket);
+  if (!c || c.expires < Date.now()) { loginCodes.delete(ticket); return res.status(400).json({ error: 'This code expired. Log in again for a new one.' }); }
+  if (++c.tries > 5) { loginCodes.delete(ticket); return res.status(429).json({ error: 'Too many wrong codes. Log in again for a new one.' }); }
+  if (code.length !== 6 || !timingSafeEqual(hashCode(code), c.hash)) return res.status(400).json({ error: 'That code isn’t right. Check the newest email from Chalk & Gold.' });
+  loginCodes.delete(ticket);
+  const u = db().users[c.username];
+  if (!u || u.banned) return res.status(403).json({ error: 'This account has been suspended.' });
+  startSession(res, u, req);
+  res.json({ me: publicMe(u) });
+});
+accounts.post('/me/2fa', requireUser, async (req, res) => {
+  const u = req.user, on = !!req.body?.on;
+  if (!(await checkPasswordHash(String(req.body?.password || ''), u.passHash))) return res.status(400).json({ error: 'That password is wrong.' });
+  if (on && (!u.emailVerified || /\.invalid$/i.test(u.email || ''))) return res.status(400).json({ error: 'Confirm your email first. Login codes are sent there.' });
+  u.twoFactor = on; save();
   res.json({ me: publicMe(u) });
 });
 
