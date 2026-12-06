@@ -226,7 +226,7 @@
       '<div class="who"><div class="name">' + nameLink(b) + sportTag(sl.sport) + '</div><div class="meta">' + esc(meta) + linkedBadge(sl) + '</div></div>' + (sl.result === 'pending' ? (sl.live ? liveBadge : '<span class="badge pending"' + verifiedTitle(sl) + '>' + (sl.timeVerified ? I.check(11) + ' ' : '') + esc(U.startText(sl)) + '</span>') : resultBadge(sl.result)) + '</div>' +
       '<div class="slip' + (sl.result === 'won' ? ' has-stamp' : '') + '"><div class="slip-top"><span class="slip-type caps">' + U.sportIcon(sl.sport, 14) + esc(U.sport(sl.sport).label + ' · ' + kindLabel(sl)) + (sl.live ? ' <span class="live-tag">Live</span>' : '') + '</span><span class="odds">' + esc(U.slipOdds(sl)) + '</span></div>' +
       legs + '<div class="rule gold"></div><div class="slip-foot"><span class="muted">Stake ' + U.money(sl.stake) + '</span>' + foot + '</div>' + (sl.result === 'won' ? stampHtml(sl.id) : '') + '</div>' + gradedBy(sl) +
-      (sl.photo ? '<img class="slip-photo" src="' + esc(sl.photo) + '" alt="Photo of the slip">' : '') +
+      (sl.photo ? '<button type="button" class="slip-photo-btn" data-act="photo-view" data-id="' + esc(sl.id) + '" aria-label="Open the slip photo full size"><img class="slip-photo" src="' + esc(sl.photo) + '" alt="Photo of the slip"><span class="photo-zoom">' + I.plus(14) + ' ' + (matchMedia('(hover: hover)').matches ? 'Click' : 'Tap') + ' to enlarge</span></button>' : '') +
       (sl.note ? '<p class="note">' + esc(sl.note) + '</p>' : '') +
       (actions.length ? '<div class="card-actions">' + actions.join('') + '</div>' : '') +
       '</article>';
@@ -1249,6 +1249,18 @@
     if (isIOS()) { const t = setTimeout(() => { if (!document.hidden) location.href = L.web; }, 1600); document.addEventListener('visibilitychange', () => clearTimeout(t), { once: true }); location.href = L.ios; return; }
     const x = document.createElement('a'); x.href = L.web; x.target = '_blank'; x.rel = 'noopener noreferrer'; document.body.appendChild(x); x.click(); x.remove();
   }
+  // Full-size slip photo: fills the screen; tall phone screenshots scroll. Tap, ✕ or Esc to close.
+  function photoView(src) {
+    const box = document.createElement('div'); box.className = 'photo-view'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Slip photo');
+    box.innerHTML = '<button type="button" class="photo-close" aria-label="Close">✕</button><img alt="Photo of the slip">';
+    box.querySelector('img').src = src;
+    const prev = document.activeElement, close = () => { box.remove(); document.removeEventListener('keydown', key); document.body.style.overflow = ''; if (prev && prev.focus) prev.focus(); };
+    const key = (e) => { if (e.key === 'Escape') close(); };
+    box.addEventListener('click', (e) => { if (e.target === box || e.target.classList.contains('photo-close')) close(); });
+    box.querySelector('img').addEventListener('click', close);
+    document.addEventListener('keydown', key); document.body.style.overflow = 'hidden';
+    document.body.appendChild(box); box.querySelector('.photo-close').focus();
+  }
   async function shareToApp(app, go) {
     const sl = S.slip(parse().parts[1]); const im = ui.shareImg; if (!sl) return;
     const b = S.bettor(sl.bettor), link = 'https://' + profileLink(b), cap = shareCaption(sl), name = (SHARE_APPS.find((x) => x[0] === app) || [])[1];
@@ -1784,6 +1796,7 @@
     forgot: () => { if (S.live) go('#/forgot'); else U.toast('Reset links are emailed in the live site and expire after a short time'); },
     'demo-login': (el) => { document.getElementById('li-u').value = el.dataset.v; document.getElementById('li-p').value = 'chalk2026'; document.querySelector('[data-form="login"]').requestSubmit(); },
     copy: (el) => U.copy(el.dataset.v),
+    'photo-view': (el) => { const im = el.querySelector('img'); if (!im) return; photoView(im.src); },
     peek: (el) => { const i = el.parentNode.querySelector('input'), show = i.type === 'password'; i.type = show ? 'text' : 'password';
       el.textContent = show ? 'Hide' : 'Show'; el.setAttribute('aria-pressed', show); el.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); i.focus(); },
     'share-invite': (el) => { navigator.share({ title: 'ChalknGold', text: 'Join me on ChalknGold. Your first week is free.', url: el.dataset.v }).catch(() => {}); },
@@ -1942,7 +1955,7 @@
       document.getElementById('ps-odds').textContent = filled ? (legs.length > 1 ? legs.length + '-leg parlay' : 'Straight bet') + ' · ' + U.toAm(dec) : 'American odds like −110 or +150';
     }
     else if (k === 'post-photo') {
-      try { const f = el.files[0]; ui.post.photo = await U.shrinkImage(f, 900); ui.postFile = f; ui.post.read = null; }
+      try { const f = el.files[0]; let ph = await U.shrinkImage(f, 1600); if (ph.length > 850000) ph = await U.shrinkImage(f, 1200); if (ph.length > 850000) ph = await U.shrinkImage(f, 900); ui.post.photo = ph; ui.postFile = f; ui.post.read = null; }
       catch (err) { U.toast(err.message); return; }
       if (S.canReadSlip && S.canReadSlip() && blankLegs(ui.post)) readPost(); else rerender(); // nothing typed yet: read it right away
     }

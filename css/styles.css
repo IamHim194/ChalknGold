@@ -133,6 +133,15 @@ h1.title { margin: 0; font-family: var(--display); font-size: 32px; font-weight:
 .hidden-legs div { display: flex; align-items: center; gap: 8px; }
 .hidden-legs span { height: 10px; border-radius: 5px; background: var(--line-dark); }
 .slip-photo { border-radius: 10px; border: 1px solid var(--line-dark); max-height: 360px; object-fit: contain; background: #000; width: 100%; }
+.slip-photo-btn { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 10px; }
+.slip-photo-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.slip-photo-btn .slip-photo { display: block; }
+.photo-zoom { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; background: rgba(0,0,0,.72); color: #fff; font-size: 12px; font-weight: 700; pointer-events: none; }
+@media (min-width: 760px) { .slip-photo { max-height: 620px; } }
+.photo-view { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.92); overflow-y: auto; display: flex; justify-content: center; align-items: flex-start; padding: 56px 16px 24px; cursor: zoom-out; }
+.photo-view img { display: block; max-width: min(100%, 720px); width: auto; height: auto; margin: auto; border-radius: 10px; }
+.photo-close { position: fixed; top: 12px; right: 12px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); background: rgba(0,0,0,.6); color: #fff; font-size: 20px; cursor: pointer; }
+
 .note { color: var(--ink-2); font-size: 15px; line-height: 1.45; margin: 0; overflow-wrap: anywhere; }
 .badge { font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
 .badge.won { background: var(--won-bg); color: var(--won); }
