@@ -1237,7 +1237,7 @@
   ];
   const shareAppsHtml = () => '<div class="share-to"><span class="lab">Share to</span><div class="share-apps">' + SHARE_APPS.map(([k, name, bg, svg]) =>
     '<button type="button" class="share-app" data-act="share-app" data-app="' + k + '"><span class="share-app-ic" style="background:' + bg + ';color:' + (k === 'snapchat' ? '#000' : '#fff') + '"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + svg + '</svg></span><span class="share-app-t">' + name + '</span></button>').join('') + '</div></div>';
-  async function shareToApp(app) {
+  async function shareToApp(app, go) {
     const sl = S.slip(parse().parts[1]); const im = ui.shareImg; if (!sl) return;
     const b = S.bettor(sl.bettor), link = 'https://' + profileLink(b), cap = shareCaption(sl), name = (SHARE_APPS.find((x) => x[0] === app) || [])[1];
     const copyCap = async () => { try { await navigator.clipboard.writeText(cap); return true; } catch (e) { return false; } };
@@ -1248,7 +1248,28 @@
     if (app === 'facebook') { const ok = await copyCap(); open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(link)); if (ok) U.toast('Caption copied. Paste it into your post.'); return; }
     // Picture apps: Instagram, Snapchat, TikTok
     if (!im || !im.blob) { U.toast('Your picture is still being made. Try again in a second.'); return; }
-    const ok = await copyCap();
+    // Stories: a picture can't hold a link, but a Link sticker can. Copy the link and show how to add it first.
+    const story = app === 'instagram' || app === 'snapchat';
+    if (story && !go) {
+      const steps = app === 'instagram'
+        ? ['Tap <b>Share to Instagram</b> below. Your link gets copied.', 'Pick <b>Instagram</b>, then <b>Story</b>.', 'Tap the <b>sticker</b> button at the top (the square smiley).', 'Choose <b>Link</b>, paste your link, tap Done.', 'Put the sticker on or under the ticket. People tap it to open your page.']
+        : ['Tap <b>Share to Snapchat</b> below. Your link gets copied.', 'Pick <b>Snapchat</b>.', 'Tap the <b>paperclip</b> on the right side.', 'Paste your link and attach it.', 'Send it to your Story. People swipe up or tap to open your page.'];
+      U.modal('<h2>Make your ticket tappable</h2><p class="muted" style="margin:0 0 10px">A picture can’t hold a link, but a <b>Link sticker</b> can. Here’s how:</p><ol style="margin:0 0 14px;padding-left:20px;display:flex;flex-direction:column;gap:8px;line-height:1.4">' + steps.map((x) => '<li>' + x + '</li>').join('') + '</ol><div class="muted" style="font-size:13px;margin-bottom:14px;word-break:break-all">Your link: <b style="color:var(--ink)">' + esc(link.replace('https://', '')) + '</b></div><div class="modal-actions"><button type="button" class="btn btn-quiet" data-act="close-modal">Cancel</button><button type="button" class="btn btn-gold" data-act="share-app" data-app="' + app + '" data-go="1">Share to ' + name + '</button></div>', { label: 'Add a link to your story' });
+      return;
+    }
+    if (story) U.closeModal();
+    const ok = story ? await (async () => { try { await navigator.clipboard.writeText(link); return true; } catch (e) { return false; } })() : await copyCap();
+    if (story) {
+      const f = new File([im.blob], 'chalkngold-slip.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) {
+        U.toast(ok ? 'Link copied. Add a Link sticker and paste it.' : 'Add a Link sticker with ' + link.replace('https://', ''));
+        try { await navigator.share({ files: [f] }); } catch (e) { /* closed the menu */ }
+        return;
+      }
+      const a = document.createElement('a'); a.href = im.url; a.download = 'chalkngold-slip.png'; document.body.appendChild(a); a.click(); a.remove();
+      U.toast('Picture saved' + (ok ? ' and link copied' : '') + '. Post it from ' + name + ' and add a Link sticker.');
+      return;
+    }
     const f = new File([im.blob], 'chalkngold-slip.png', { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [f] })) {
       U.toast((ok ? 'Caption copied. ' : '') + 'Pick ' + name + ' in the menu' + (ok ? ', then paste the caption.' : '.'));
@@ -1746,7 +1767,7 @@
     peek: (el) => { const i = el.parentNode.querySelector('input'), show = i.type === 'password'; i.type = show ? 'text' : 'password';
       el.textContent = show ? 'Hide' : 'Show'; el.setAttribute('aria-pressed', show); el.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); i.focus(); },
     'share-invite': (el) => { navigator.share({ title: 'ChalknGold', text: 'Join me on ChalknGold. Your first week is free.', url: el.dataset.v }).catch(() => {}); },
-    'share-app': (el) => shareToApp(el.dataset.app),
+    'share-app': (el) => shareToApp(el.dataset.app, !!el.dataset.go),
     'share-img': () => { const im = ui.shareImg; if (!im || !im.blob) return; const f = new File([im.blob], 'chalkngold-slip.png', { type: 'image/png' }); navigator.share({ files: [f] }).catch(() => {}); },
     'save-img': () => { const im = ui.shareImg; if (!im || !im.url) return; const a = document.createElement('a'); a.href = im.url; a.download = 'chalkngold-slip.png'; document.body.appendChild(a); a.click(); a.remove(); U.toast('Picture saved.'); },
     'leg-add': () => { const prev = ui.post.legs[ui.post.legs.length - 1]; ui.post.legs.push({ pick: '', odds: '', gameId: prev && prev.gameId === 'none' ? 'none' : '' }); rerender(); const ins = document.querySelectorAll('[data-k="pick"]'); ins[ins.length - 1].focus(); },
