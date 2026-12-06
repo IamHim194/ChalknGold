@@ -191,6 +191,10 @@ textarea.input { height: auto; min-height: 96px; padding: 12px 14px; resize: ver
 .input.bad { border-color: var(--lost); }
 .input-prefix { display: flex; align-items: center; border: 1px solid var(--gold); border-radius: 12px; background: var(--panel); padding-left: 14px; color: var(--muted); }
 .input-prefix .input { border: none; background: transparent; padding-left: 4px; box-shadow: none; }
+.pw-wrap { position: relative; }
+.pw-wrap .input { width: 100%; padding-right: 64px; }
+.pw-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 36px; padding: 0 10px; border: 0; background: transparent; color: var(--gold); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; border-radius: 8px; }
+.pw-eye:focus-visible { outline: 2px solid var(--gold); }
 .input-prefix.bad { border-color: var(--lost); }
 .hint { font-size: 13px; color: var(--muted); }
 .hint.ok { color: var(--gold); } .hint.bad { color: var(--lost); }

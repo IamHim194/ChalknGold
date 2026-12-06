@@ -775,7 +775,7 @@
       '<div class="seg" role="group" aria-label="Account type"><button type="button" aria-pressed="' + !bettor + '" data-act="role" data-v="fan">I’m a fan</button><button type="button" aria-pressed="' + bettor + '" data-act="role" data-v="bettor">I’m a bettor</button></div>' +
       '<div class="field"><label class="lab" for="su-u">Username</label><div class="input-prefix" id="su-u-box">@<input class="input" id="su-u" name="username" autocomplete="username" maxlength="20" data-input="su-u" value="' + esc(ui.signup.u || '') + '"></div><div class="hint" id="su-u-msg" aria-live="polite"></div><div class="rules" id="su-rules"></div><button type="button" class="link-btn" style="align-self:flex-start;padding:4px 0;min-height:0;color:var(--gold)" data-act="name-rules">See all username rules</button></div>' +
       '<div class="field"><label class="lab" for="su-e">Email</label><input class="input" id="su-e" type="email" name="email" autocomplete="email" data-input="su-e" value="' + esc(ui.signup.e || '') + '"></div>' +
-      '<div class="field"><label class="lab" for="su-p">Password</label><input class="input" id="su-p" type="password" name="password" autocomplete="new-password" data-input="su-p"><div class="hint" id="su-p-msg">8+ with a letter and number</div></div>' +
+      '<div class="field"><label class="lab" for="su-p">Password</label><div class="pw-wrap"><input class="input" id="su-p" type="password" name="password" autocomplete="new-password" data-input="su-p"><button type="button" class="pw-eye" data-act="peek" aria-label="Show password" aria-pressed="false">Show</button></div><div class="hint" id="su-p-msg">8+ with a letter and number</div></div>' +
       '<div class="field"><label class="lab" for="su-s">State you live in</label><select class="input" id="su-s" data-input="su-s"><option value="">Choose your state</option>' + ST.STATES.map((x) => '<option value="' + x.code + '"' + (ui.signup.s === x.code ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select><div class="hint" id="su-s-msg"></div></div>' +
       '<div class="field"><label class="lab" for="su-d">Birthday</label><input class="input" id="su-d" type="date" name="birthday" data-input="su-d" value="' + esc(ui.signup.d || '') + '"><div class="hint" id="su-d-msg">Choose your state first</div></div>' +
       '<div class="banner">' + I.shield(18) + '<div>' + (bettor ? 'Bettors verify their ID (driver’s license or state ID) before charging subscribers. You can post free slips right away.' : 'Browsing is free. Before you subscribe, you’ll verify your ID once to confirm your age and state.') + '</div></div>' +
@@ -815,7 +815,7 @@
   }
   function viewReset(params) {
     return authLayout('<form data-form="reset" class="r" data-token="' + esc(params.token || '') + '"><h1 class="title" style="font-size:28px">Choose a new password</h1>' +
-      '<div class="field"><label class="lab" for="rs-p">New password</label><input class="input" id="rs-p" type="password" autocomplete="new-password" required><div class="hint">8+ characters with a letter and a number</div></div>' +
+      '<div class="field"><label class="lab" for="rs-p">New password</label><div class="pw-wrap"><input class="input" id="rs-p" type="password" autocomplete="new-password" required><button type="button" class="pw-eye" data-act="peek" aria-label="Show password" aria-pressed="false">Show</button></div><div class="hint">8+ characters with a letter and a number</div></div>' +
       '<div class="hint bad" id="rs-err" role="alert"></div><button class="btn btn-gold btn-lg">Save password</button></form>');
   }
   function codeForm(r, next) {
@@ -840,7 +840,7 @@
   function viewLogin(params) {
     const form = '<form data-form="login" class="r" data-next="' + esc(params.next || '') + '"><h1 class="title" style="font-size:28px">Welcome back</h1>' +
       '<div class="field"><label class="lab" for="li-u">Username or email</label><input class="input" id="li-u" autocomplete="username" required></div>' +
-      '<div class="field"><label class="lab" for="li-p">Password</label><input class="input" id="li-p" type="password" autocomplete="current-password" required></div>' +
+      '<div class="field"><label class="lab" for="li-p">Password</label><div class="pw-wrap"><input class="input" id="li-p" type="password" autocomplete="current-password" required><button type="button" class="pw-eye" data-act="peek" aria-label="Show password" aria-pressed="false">Show</button></div></div>' +
       '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><label class="check-row"><input type="checkbox" checked>Keep me logged in</label><button type="button" class="link-btn" style="color:var(--gold)" data-act="forgot">Forgot password?</button></div>' +
       '<div class="hint bad" id="li-err" role="alert"></div><button class="btn btn-gold btn-lg">Log in</button>' +
       '<div class="or">OR</div><button type="button" class="btn btn-line" data-act="social" data-v="Apple">Continue with Apple</button><button type="button" class="btn btn-line" data-act="social" data-v="Google">Continue with Google</button>' +
@@ -1743,6 +1743,8 @@
     forgot: () => { if (S.live) go('#/forgot'); else U.toast('Reset links are emailed in the live site and expire after a short time'); },
     'demo-login': (el) => { document.getElementById('li-u').value = el.dataset.v; document.getElementById('li-p').value = 'chalk2026'; document.querySelector('[data-form="login"]').requestSubmit(); },
     copy: (el) => U.copy(el.dataset.v),
+    peek: (el) => { const i = el.parentNode.querySelector('input'), show = i.type === 'password'; i.type = show ? 'text' : 'password';
+      el.textContent = show ? 'Hide' : 'Show'; el.setAttribute('aria-pressed', show); el.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); i.focus(); },
     'share-invite': (el) => { navigator.share({ title: 'ChalknGold', text: 'Join me on ChalknGold. Your first week is free.', url: el.dataset.v }).catch(() => {}); },
     'share-app': (el) => shareToApp(el.dataset.app),
     'share-img': () => { const im = ui.shareImg; if (!im || !im.blob) return; const f = new File([im.blob], 'chalkngold-slip.png', { type: 'image/png' }); navigator.share({ files: [f] }).catch(() => {}); },
@@ -1757,7 +1759,7 @@
     '2fa-toggle': () => {
       const u = me(); if (!S.setTwoFactor) { U.toast('Two-step login works on the live site.'); return; }
       const on = !u.twoFactor;
-      U.modal('<h2>' + (on ? 'Turn on two-step login' : 'Turn off two-step login') + '</h2><form data-form="2fa" data-on="' + (on ? '1' : '') + '" style="display:flex;flex-direction:column;gap:12px"><p class="muted" style="margin:0">' + (on ? 'After this, logging in needs your password and a code we email to ' + esc(u.email) + '.' : 'Logging in will only need your password.') + '</p><div class="field"><label class="lab" for="tf-p">Your password</label><input class="input" id="tf-p" type="password" autocomplete="current-password" required></div><div class="hint bad" id="tf-err" role="alert"></div><div class="modal-actions"><button type="button" class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-gold">' + (on ? 'Turn on' : 'Turn off') + '</button></div></form>', { label: 'Two-step login' });
+      U.modal('<h2>' + (on ? 'Turn on two-step login' : 'Turn off two-step login') + '</h2><form data-form="2fa" data-on="' + (on ? '1' : '') + '" style="display:flex;flex-direction:column;gap:12px"><p class="muted" style="margin:0">' + (on ? 'After this, logging in needs your password and a code we email to ' + esc(u.email) + '.' : 'Logging in will only need your password.') + '</p><div class="field"><label class="lab" for="tf-p">Your password</label><div class="pw-wrap"><input class="input" id="tf-p" type="password" autocomplete="current-password" required><button type="button" class="pw-eye" data-act="peek" aria-label="Show password" aria-pressed="false">Show</button></div></div><div class="hint bad" id="tf-err" role="alert"></div><div class="modal-actions"><button type="button" class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-gold">' + (on ? 'Turn on' : 'Turn off') + '</button></div></form>', { label: 'Two-step login' });
       const p = document.getElementById('tf-p'); if (p) p.focus();
     },
     'post-live': (el) => { const v = !!el.dataset.v; if (!!ui.post.live === v) return; ui.post.live = v; ui.post.legs.forEach((l) => { l.gameId = ''; }); rerender(); },
