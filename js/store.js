@@ -219,8 +219,9 @@
     },
 
     // ---------- chat ----------
-    messages(handle) { const s = load(); return (SEED.CHAT[handle] || []).concat(s.chat[handle] || []).filter((m) => !s.removed['msg:' + m.id]); },
-    postMessage(handle, text) { const s = load(); const u = S.user(); s.chat[handle] = s.chat[handle] || []; const m = { id: 'm' + Date.now().toString(36), user: u.username, text, at: Date.now() }; s.chat[handle].push(m); save(); return m; },
+    messages(handle, which) { const s = load(), g = which === 'general', k = handle + (g ? '#general' : ''); return (g ? [] : SEED.CHAT[handle] || []).concat(s.chat[k] || []).filter((m) => !s.removed['msg:' + m.id]); },
+    postMessage(handle, text, which) { const s = load(); const u = S.user(); const k = handle + (which === 'general' ? '#general' : ''); s.chat[k] = s.chat[k] || []; const m = { id: 'm' + Date.now().toString(36), user: u.username, text, at: Date.now() }; s.chat[k].push(m); save(); return m; },
+    removeMessage(handle, id) { const s = load(); s.removed['msg:' + id] = true; save(); },
     pin(handle) { const s = load(); return s.pins[handle] !== undefined ? s.pins[handle] : (SEED.PINS[handle] || null); },
     setPin(handle, text) { const s = load(); s.pins[handle] = { text, at: Date.now(), reacts: { fire: 0, money: 0, tail: 0 } }; save(); },
     toggleReact(key) { const s = load(); s.myReacts[key] = !s.myReacts[key]; save(); return s.myReacts[key]; },

@@ -258,26 +258,40 @@ content.post('/profile', big, requireUser, (req, res) => {
 });
 
 // ---------- chat ----------
+// Each bettor has two rooms: General (anyone logged in) and Subscribers (subscribers, the bettor and admins).
+// Old messages have no room and belong to Subscribers.
+const roomOf = (v) => (v === 'general' ? 'general' : 'subs');
+const isRoomHost = (h) => { const b = db().users[h]; return !!b && b.role === 'bettor' && !b.banned; };
+const canChat = (u, h, room) => (room === 'general' ? !!u && isRoomHost(h) : member(u, h));
+const noEntry = (res, room) => bad(res, room === 'general' ? 'This room isn’t open.' : 'Subscribe to join this room.', room === 'general' ? 404 : 403);
 content.get('/chat/:handle', requireUser, (req, res) => {
-  const h = req.params.handle;
-  if (!member(req.user, h)) return bad(res, 'Subscribe to join this room.', 403);
+  const h = req.params.handle, room = roomOf(req.query.room);
+  if (!canChat(req.user, h, room)) return noEntry(res, room);
   const since = Number(req.query.since || 0);
-  const msgs = Object.values(db().messages).filter((m) => m.handle === h && !m.removed && m.at > since).sort((a, b) => a.at - b.at).slice(-200)
+  const msgs = Object.values(db().messages).filter((m) => m.handle === h && roomOf(m.room) === room && !m.removed && m.at > since).sort((a, b) => a.at - b.at).slice(-200)
     .map(({ id, user, text, at }) => ({ id, user, text, at }));
   res.json({ messages: msgs });
 });
 content.post('/chat/:handle', requireUser, (req, res) => {
-  const h = req.params.handle;
-  if (!member(req.user, h)) return bad(res, 'Subscribe to join this room.', 403);
+  const h = req.params.handle, room = roomOf(req.body?.room);
+  if (!canChat(req.user, h, room)) return noEntry(res, room);
   const text = String(req.body?.text || '').trim().slice(0, 500);
   if (!text) return bad(res, 'Type a message.');
   const c = checkText(text); if (!c.ok) return bad(res, c.msg);
   const recent = Object.values(db().messages).filter((m) => m.user === req.user.username && m.at > Date.now() - 10e3).length;
   if (recent >= 5) return bad(res, 'Slow down a little.', 429);
-  const m = { id: newId('m'), handle: h, user: req.user.username, text, at: Date.now() };
+  const m = { id: newId('m'), handle: h, user: req.user.username, text, at: Date.now(), ...(room === 'general' ? { room } : {}) };
   put('messages', m.id, m);
-  if (req.body?.pin && req.user.username === h) { db().pins[h] = { text, at: m.at }; save(); }
+  if (req.body?.pin && req.user.username === h && room === 'subs') { db().pins[h] = { text, at: m.at }; save(); }
   res.json({ message: { id: m.id, user: m.user, text: m.text, at: m.at } });
+});
+// The bettor (or an admin) removes a message from their own rooms.
+content.post('/chat/:handle/remove', requireUser, (req, res) => {
+  const h = req.params.handle, m = db().messages[String(req.body?.id || '')];
+  if (!(req.user.username === h || isAdmin(req.user))) return bad(res, 'Only the room’s bettor can remove messages.', 403);
+  if (!m || m.handle !== h) return bad(res, 'That message is gone already.', 404);
+  m.removed = true; m.removedBy = req.user.username; put('messages', m.id, m);
+  res.json({ ok: true });
 });
 
 // ---------- reactions ----------

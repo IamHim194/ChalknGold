@@ -41,7 +41,8 @@
   function pollRoom() {
     if (!room || !location.hash.includes('/chat') || !mem.me) return;
     const list = mem.chat[room] || [], since = list.length ? list[list.length - 1].at : 0, h = room;
-    api('/api/chat/' + encodeURIComponent(h) + '?since=' + since).then((d) => {
+    const [hh, rr] = h.split('#');
+    api('/api/chat/' + encodeURIComponent(hh) + '?since=' + since + (rr ? '&room=' + rr : '')).then((d) => {
       const known = new Set((mem.chat[h] || []).map((m) => m.id));
       const fresh = d.messages.filter((m) => !known.has(m.id));
       if (fresh.length) { mem.chat[h] = (mem.chat[h] || []).filter((m) => !m.pending).concat(fresh); emit('cng:data'); }
@@ -119,23 +120,27 @@
     changePrice() { refresh(); }, // the price page already told the server
 
     // ---------- chat ----------
-    messages(handle) {
-      if (room !== handle) { room = handle; if (!mem.chat[handle]) mem.chat[handle] = []; pollRoom(); }
+    // Rooms: 'subs' (subscribers, the default) or 'general' (anyone logged in). Kept under "Handle" and "Handle#general".
+    messages(handle, which) {
+      const key = handle + (which === 'general' ? '#general' : '');
+      if (room !== key) { room = key; if (!mem.chat[key]) mem.chat[key] = []; pollRoom(); }
       if (!roomTimer) roomTimer = setInterval(pollRoom, 4000);
-      return (mem.chat[handle] || []).filter((m) => !mem.removed['msg:' + m.id]);
+      return (mem.chat[key] || []).filter((m) => !mem.removed['msg:' + m.id]);
     },
-    postMessage(handle, text) {
+    postMessage(handle, text, which) {
+      const general = which === 'general', key = handle + (general ? '#general' : '');
       const m = { id: 'tmp' + Date.now().toString(36), user: mem.me.username, text, at: Date.now(), pending: true };
-      (mem.chat[handle] = mem.chat[handle] || []).push(m);
-      const pinIt = () => !!pinNext[handle];
+      (mem.chat[key] = mem.chat[key] || []).push(m);
+      const pinIt = () => !general && !!pinNext[handle];
       // Sent on the next tick, so a "pin this" in the same click rides along.
-      Promise.resolve().then(() => api('/api/chat/' + encodeURIComponent(handle), { text, pin: pinIt() })).then((r) => {
-        delete pinNext[handle];
-        const list = mem.chat[handle], i = list.indexOf(m); if (i >= 0) list[i] = r.message;
+      Promise.resolve().then(() => api('/api/chat/' + encodeURIComponent(handle), { text, pin: pinIt(), ...(general ? { room: 'general' } : {}) })).then((r) => {
+        if (!general) delete pinNext[handle];
+        const list = mem.chat[key], i = list.indexOf(m); if (i >= 0) list[i] = r.message;
         emit('cng:data');
-      }).catch((e) => { delete pinNext[handle]; mem.chat[handle] = mem.chat[handle].filter((x) => x !== m); fail(e); emit('cng:data'); });
+      }).catch((e) => { if (!general) delete pinNext[handle]; mem.chat[key] = mem.chat[key].filter((x) => x !== m); fail(e); emit('cng:data'); });
       return m;
     },
+    removeMessage(handle, id) { mem.removed['msg:' + id] = true; after(api('/api/chat/' + encodeURIComponent(handle) + '/remove', { id })); },
     pin: (handle) => mem.pins[handle] || null,
     setPin(handle, text) { pinNext[handle] = true; mem.pins[handle] = { text, at: Date.now(), reacts: { fire: 0, money: 0, tail: 0 } }; setTimeout(refresh, 800); },
     toggleReact(key) { mem.myReacts[key] = !mem.myReacts[key]; api('/api/react', { key }).catch((e) => { mem.myReacts[key] = !mem.myReacts[key]; fail(e); emit('cng:data'); }); return mem.myReacts[key]; },

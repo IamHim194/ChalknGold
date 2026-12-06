@@ -699,9 +699,12 @@
   }
 
   // ---------- chat ----------
-  function viewChat(handle) {
+  // Two rooms per bettor: General (anyone logged in can read and talk) and Subscribers (locked, with the pinned play).
+  function viewChat(handle, which) {
     const b = S.bettor(handle); if (!b) return viewProfile(handle);
-    const u = me(); const owner = isOwner(b.handle); const member = owner || S.isSubscribed(b.handle) || isAdmin();
+    const u = me(); const owner = isOwner(b.handle); const subMember = owner || S.isSubscribed(b.handle) || isAdmin();
+    const general = which === 'general' || (which !== 'subs' && !subMember);
+    const member = general ? !!u : subMember, room = general ? 'general' : 'subs';
     const rooms = [];
     if (u && u.role === 'bettor') rooms.push(S.bettor(u.username));
     Object.keys(S.mySubs()).filter((h) => S.isSubscribed(h)).forEach((h) => { const x = S.bettor(h); if (x && rooms.indexOf(x) < 0) rooms.push(x); });
@@ -712,22 +715,23 @@
     const reactBtn = (k, label, base) => { const key = pinBase + ':' + k; const on = S.reacted(key); const emo = { fire: '🔥', money: '💰', tail: '🎯' }[k]; return '<button class="react" aria-pressed="' + on + '" aria-label="' + label + ', ' + (base + (on ? 1 : 0)) + '" title="' + label + '" data-act="react" data-key="' + esc(key) + '"' + (member ? '' : ' disabled') + '><span class="react-emo">' + emo + '</span>' + (k === 'tail' ? ' Tailing' : '') + ' ' + (base + (on ? 1 : 0)) + '</button>'; };
     const extras = ((S.state.pinEmojis || {})[pinBase] || []).map((e) => { const key = pinBase + ':e:' + e; const on = S.reacted(key); return '<button class="react" aria-pressed="' + on + '" aria-label="' + e + ', ' + (on ? 1 : 0) + '" data-act="pin-react" data-key="' + esc(key) + '" data-base="' + esc(pinBase) + '" data-v="' + e + '"' + (member ? '' : ' disabled') + '><span class="react-emo">' + e + '</span> ' + (on ? 1 : 0) + '</button>'; }).join('');
     const addReact = member ? '<span class="react-add"><button class="react" data-act="pin-emoji-toggle" aria-label="Add a reaction" aria-expanded="false" aria-controls="pin-emoji-panel">➕ <span class="react-emo">😀</span></button>' + emojiPanel('pin-emoji-panel', 'pin-emoji-add', pinBase) + '</span>' : '';
-    const pinned = pin ? '<section class="pinned" aria-label="Pinned message"><div class="lab2">' + I.pin(14) + ' Pinned · ' + esc(b.handle) + ' · ' + U.clock(pin.at) + '</div><div style="font-size:16px;line-height:1.5;overflow-wrap:anywhere">' + esc(pin.text) + '</div><div class="reacts">' + reactBtn('fire', 'Fire', pin.reacts.fire) + reactBtn('money', 'Money', pin.reacts.money) + reactBtn('tail', 'Tailing', pin.reacts.tail) + extras + addReact + '</div></section>' : '';
-    const msgs = S.messages(b.handle).map((m) => {
+    const pinned = pin && !general ? '<section class="pinned" aria-label="Pinned message"><div class="lab2">' + I.pin(14) + ' Pinned · ' + esc(b.handle) + ' · ' + U.clock(pin.at) + '</div><div style="font-size:16px;line-height:1.5;overflow-wrap:anywhere">' + esc(pin.text) + '</div><div class="reacts">' + reactBtn('fire', 'Fire', pin.reacts.fire) + reactBtn('money', 'Money', pin.reacts.money) + reactBtn('tail', 'Tailing', pin.reacts.tail) + extras + addReact + '</div></section>' : '';
+    const msgs = S.messages(b.handle, room).map((m) => {
       const host = m.user === b.handle;
       const who = S.bettor(m.user);
-      return '<div class="msg">' + (who ? U.avatar(who, 34) : U.userAvatar(m.user, 34)) + '<div style="min-width:0"><div class="who' + (host ? ' host' : '') + '">' + esc(m.user) + (host ? ' · Bettor' : '') + '<span style="font-weight:400;color:var(--muted)">' + U.clock(m.at) + '</span>' + (!host && member && !(u && m.user === u.username) ? '<button class="tiny" data-act="report" data-kind="message" data-target="' + esc(m.id) + '" data-handle="' + esc(b.handle) + '" data-user="' + esc(m.user) + '">Report</button>' : '') + '</div><div class="bubble' + (host ? ' host' : '') + '">' + esc(m.text) + '</div></div></div>';
+      return '<div class="msg">' + (who ? U.avatar(who, 34) : U.userAvatar(m.user, 34)) + '<div style="min-width:0"><div class="who' + (host ? ' host' : '') + '">' + esc(m.user) + (host ? ' · Bettor' : '') + '<span style="font-weight:400;color:var(--muted)">' + U.clock(m.at) + '</span>' + (!host && member && !owner && !(u && m.user === u.username) ? '<button class="tiny" data-act="report" data-kind="message" data-target="' + esc(m.id) + '" data-handle="' + esc(b.handle) + '" data-user="' + esc(m.user) + '">Report</button>' : '') + ((owner || isAdmin()) && !host && !String(m.id).startsWith('tmp') ? '<button class="tiny" data-act="msg-remove" data-id="' + esc(m.id) + '" data-h="' + esc(b.handle) + '" data-user="' + esc(m.user) + '">Remove</button>' : '') + '</div><div class="bubble' + (host ? ' host' : '') + '">' + esc(m.text) + '</div></div></div>';
     }).join('');
     const composer = member
-      ? '<div class="composer">' + emojiPanel() + '<form data-form="chat" data-h="' + esc(b.handle) + '"><button type="button" class="emoji-btn" data-act="emoji-toggle" aria-label="Add emoji" aria-expanded="false" aria-controls="emoji-panel">😀</button><label class="sr" for="chat-in">Message</label><input id="chat-in" type="text" maxlength="400" autocomplete="off" placeholder="' + (owner ? 'Message your room' : 'Message ' + esc(b.handle) + '’s room') + '"><button class="send" aria-label="Send">' + I.send(20) + '</button></form>' + (owner ? '<label class="check-row" style="min-height:32px;font-size:13px"><input type="checkbox" id="chat-pin">Pin this message at the top for everyone</label>' : '') + '<div id="chat-err" class="hint bad" role="alert"></div></div>'
-      : '';
-    const lock = member ? '' : '<div class="lock-over"><div class="lock-box">' + I.lock(28, '#D4AF37') + '<h2 class="display" style="margin:0;font-size:22px">Join ' + esc(b.handle) + '’s Room</h2><p class="muted" style="margin:0;line-height:1.5">Subscribers chat with ' + esc(b.handle) + ', see pinned plays and react with the crew.</p>' + (b.verified ? '<a class="btn btn-gold btn-block glow" href="#/u/' + esc(b.handle) + '/subscribe">Subscribe · ' + U.money(b.price) + '/month</a>' : '') + '</div></div>';
+      ? '<div class="composer">' + emojiPanel() + '<form data-form="chat" data-h="' + esc(b.handle) + '" data-room="' + room + '"><button type="button" class="emoji-btn" data-act="emoji-toggle" aria-label="Add emoji" aria-expanded="false" aria-controls="emoji-panel">😀</button><label class="sr" for="chat-in">Message</label><input id="chat-in" type="text" maxlength="400" autocomplete="off" placeholder="' + (general ? 'Message General chat' : owner ? 'Message your subscribers' : 'Message subscribers') + '"><button class="send" aria-label="Send">' + I.send(20) + '</button></form>' + (owner && !general ? '<label class="check-row" style="min-height:32px;font-size:13px"><input type="checkbox" id="chat-pin">Pin this message at the top for everyone</label>' : '') + '<div id="chat-err" class="hint bad" role="alert"></div></div>'
+      : general ? '<div class="composer"><a class="btn btn-gold btn-block" href="#/login?next=' + encodeURIComponent('#/u/' + b.handle + '/chat/general') + '">Log in to chat</a></div>' : '';
+    const lock = member || general ? '' : '<div class="lock-over"><div class="lock-box">' + I.lock(28, '#D4AF37') + '<h2 class="display" style="margin:0;font-size:22px">Subscribers only</h2><p class="muted" style="margin:0;line-height:1.5">Subscribers chat with ' + esc(b.handle) + ', see pinned plays and react with the crew.</p>' + (b.verified ? '<a class="btn btn-gold btn-block glow" href="#/u/' + esc(b.handle) + '/subscribe">Subscribe · ' + U.money(b.price) + '/month</a>' : '') + '<a class="btn btn-line btn-block" href="#/u/' + esc(b.handle) + '/chat/general">Go to General chat (free)</a></div></div>';
     const tonight = S.allSlips().filter((s) => s.bettor === b.handle && s.result === 'pending')[0];
     const r = recordOf(b);
     const side = '<aside class="chat-side">' + (tonight ? '<div class="panel" style="padding:16px;display:flex;flex-direction:column;gap:10px"><div class="lab">' + esc(b.handle) + '’s next slip</div><div class="muted" style="font-size:13px">' + esc(U.sport(tonight.sport).label + ' · ' + kindLabel(tonight)) + ' · <span class="gold" style="font-weight:700">' + esc(U.slipOdds(tonight)) + '</span></div>' + (canSee(tonight) ? '<div style="display:flex;flex-direction:column;gap:6px;font-size:14px">' + tonight.legs.map((l) => '<div>' + esc(l.pick) + '</div>').join('') + '</div>' : '<div class="muted" style="font-size:13px">Picks unlock for everyone after the game.</div>') + '</div>' : '') +
       '<div class="stats" style="background:var(--panel)"><div><div class="stat-n">' + r.w + '–' + r.l + '</div><div class="stat-l">Record</div></div><div><div class="stat-n">' + r.rate + '%</div><div class="stat-l">Win rate</div></div><div><div class="stat-n">' + U.short(b.subs) + '</div><div class="stat-l">Subs</div></div></div></aside>';
     const online = (window.CNG_SEED.ONLINE[b.handle] || 1);
-    const main = '<main class="chat"><div class="chat-head">' + U.avatar(b, 42) + '<div style="flex:1;min-width:0"><h1 style="margin:0;font-size:17px;font-weight:700">' + (owner ? 'Your Room' : esc(b.handle) + '’s Room') + '</h1><div class="muted" style="font-size:13px">' + U.short(b.subs) + ' subscribers · ' + online + ' online</div></div><span class="badge outline" style="border-color:var(--gold);color:var(--gold)">' + (owner ? 'You own this room' : member ? 'Subscribed' : 'Not subscribed') + '</span></div>' +
+    const main = '<main class="chat"><div class="chat-head">' + U.avatar(b, 42) + '<div style="flex:1;min-width:0"><h1 style="margin:0;font-size:17px;font-weight:700">' + (owner ? 'Your Room' : esc(b.handle) + '’s Room') + '</h1><div class="muted" style="font-size:13px">' + (general ? 'General chat · open to everyone' : U.short(b.subs) + ' subscribers') + ' · ' + online + ' online</div></div><span class="badge outline" style="border-color:var(--gold);color:var(--gold)">' + (owner ? 'You own this room' : subMember ? 'Subscribed' : 'Not subscribed') + '</span></div>' +
+      '<nav class="room-tabs" aria-label="Chat rooms"><a href="#/u/' + esc(b.handle) + '/chat/general"' + (general ? ' aria-current="page"' : '') + '>' + I.chat(15) + ' General</a><a href="#/u/' + esc(b.handle) + '/chat/subs"' + (!general ? ' aria-current="page"' : '') + '>' + (subMember ? I.star(15) : I.lock(15, 'currentColor')) + ' Subscribers</a></nav>' +
       pinned + '<div class="msgs' + (member ? '' : ' blurred') + '" id="msgs"><div class="spacer"></div>' + msgs + '</div>' + composer + lock + '</main>';
     return shell('', '<div class="page" style="max-width:1280px"><div class="chat-wrap">' + roomList + main + side + '</div></div>');
   }
@@ -1551,7 +1555,7 @@
     else if (a === 'u' && b) {
       title = b + ' · Chalk & Gold';
       if (c === 'subscribe') html = viewSubscribe(b);
-      else if (c === 'chat') html = viewChat(b);
+      else if (c === 'chat') html = viewChat(b, parts[3]);
       else html = viewProfile(b, c);
     }
     else if (a === 'me') { html = viewMe(b); title = 'My profile · Chalk & Gold'; }
@@ -1796,6 +1800,8 @@
     forgot: () => { if (S.live) go('#/forgot'); else U.toast('Reset links are emailed in the live site and expire after a short time'); },
     'demo-login': (el) => { document.getElementById('li-u').value = el.dataset.v; document.getElementById('li-p').value = 'chalk2026'; document.querySelector('[data-form="login"]').requestSubmit(); },
     copy: (el) => U.copy(el.dataset.v),
+    'msg-remove': (el) => { U.modal('<h2>Remove this message?</h2><p>The message from ' + esc(el.dataset.user) + ' disappears for everyone.</p><div class="modal-actions"><button class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-danger" data-act="msg-remove-yes" data-id="' + esc(el.dataset.id) + '" data-h="' + esc(el.dataset.h) + '">Remove</button></div>', { label: 'Remove message' }); },
+    'msg-remove-yes': (el) => { S.removeMessage(el.dataset.h, el.dataset.id); U.closeModal(); U.toast('Message removed'); rerender(); },
     'photo-view': (el) => { const im = el.querySelector('img'); if (!im) return; photoView(im.src); },
     peek: (el) => { const i = el.parentNode.querySelector('input'), show = i.type === 'password'; i.type = show ? 'text' : 'password';
       el.textContent = show ? 'Hide' : 'Show'; el.setAttribute('aria-pressed', show); el.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); i.focus(); },
@@ -2018,7 +2024,7 @@
       if (!text) return;
       const c = M.checkText(text); if (!c.ok) { errEl.textContent = c.msg; return; }
       const h = f.dataset.h; const pin = document.getElementById('chat-pin');
-      S.postMessage(h, text);
+      S.postMessage(h, text, f.dataset.room);
       if (pin && pin.checked) S.setPin(h, text);
       rerender(); const ni = document.getElementById('chat-in'); if (ni) ni.focus();
     } else if (kind === 'post') {

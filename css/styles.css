@@ -263,6 +263,9 @@ textarea.input { height: auto; min-height: 96px; padding: 12px 14px; resize: ver
 .rooms a[aria-current="page"] { background: var(--gold-deep); border-color: var(--gold); }
 .rooms a:hover { background: var(--panel); color: var(--ink); }
 .chat { position: relative; flex: 999 1 480px; min-width: 0; height: min(760px, calc(100vh - 140px)); min-height: 520px; display: flex; flex-direction: column; background: var(--panel-2); border: 1px solid var(--gold); border-radius: 18px; overflow: hidden; }
+.room-tabs { display: flex; gap: 6px; padding: 8px 14px; border-bottom: 1px solid #2A2414; }
+.room-tabs a { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 700; color: var(--muted); border: 1px solid transparent; }
+.room-tabs a[aria-current="page"] { color: var(--gold); border-color: var(--gold); background: rgba(212,175,55,.08); }
 .chat-head { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid #2A2414; }
 .pinned { margin: 16px 20px 0; background: var(--panel); border: 1px solid var(--gold); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .pinned .lab2 { display: flex; align-items: center; gap: 6px; color: var(--gold); font-size: 12px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; }
