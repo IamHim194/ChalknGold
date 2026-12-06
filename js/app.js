@@ -277,6 +277,13 @@
       (compact ? '' : '<div class="launch-steps">' + step(1, 'Posted before the game', 'Live bets are labeled LIVE.') + step(2, 'Graded and final', 'Every result counts, wins and losses.') + step(3, 'Records you can trust', 'Win rate and profit, the same for everyone.') + '</div>') +
       (primary ? '<div class="launch-cta">' + primary + '</div>' : '') + '</section>';
   }
+  // Phones and narrow screens: the same Top bettors list as a swipeable row under the games, so it isn't stuck at the bottom.
+  function topBettorsStrip() {
+    const list = S.bettors().slice().sort((a, b) => b.month.units - a.month.units).slice(0, 8);
+    if (!list.length) return '';
+    return '<section class="top-strip" aria-label="Top bettors this month"><div class="gs-head"><span class="lab">Top bettors this month</span><a class="gold" style="font-weight:700" href="#/leaderboard">See all</a></div><div class="ts-row">' +
+      list.map((b, i) => { const r = recordOf(b); return '<a class="ts-card" href="#/u/' + esc(b.handle) + '"><span class="ts-rank">' + (i + 1) + '</span>' + U.avatar(b, 44) + '<span class="ts-name">' + esc(b.handle) + (b.verified ? I.verified(13) : '') + '</span><span class="ts-meta">' + r.w + '–' + r.l + ' · ' + r.rate + '%</span></a>'; }).join('') + '</div></section>';
+  }
   function topBettorsPanel() {
     const list = S.bettors().slice().sort((a, b) => b.month.units - a.month.units).slice(0, 4);
     return '<aside class="panel" style="display:flex;flex-direction:column;gap:12px"><h2 class="chalk" style="margin:0 0 4px;font-size:18px">Top bettors this month</h2>' +
@@ -407,7 +414,7 @@
       }
     }
     const tabs = [['following', 'Following'], ['discover', 'Discover'], ['top', 'Top records']].map(([k, l]) => '<button type="button" class="pill' + (k === t ? '' : ' chalk') + '" aria-pressed="' + (k === t) + '" data-act="feed-tab" data-v="' + k + '">' + l + '</button>').join('');
-    return shell(t === 'discover' && location.hash.indexOf('discover') >= 0 ? 'discover' : 'home', '<div class="page"><div class="cols"><main class="col-main r"><h1 class="sr">Home feed</h1><div class="pills">' + tabs + '</div>' + sportChips(ui.sport, 'sport') + gamesStrip(ui.sport) + body + '</main><div class="col-side">' + topBettorsPanel() + bettorPitch() + '</div></div></div>');
+    return shell(t === 'discover' && location.hash.indexOf('discover') >= 0 ? 'discover' : 'home', '<div class="page"><div class="cols"><main class="col-main r"><h1 class="sr">Home feed</h1><div class="pills">' + tabs + '</div>' + sportChips(ui.sport, 'sport') + gamesStrip(ui.sport) + topBettorsStrip() + body + '</main><div class="col-side">' + '<div class="side-top">' + topBettorsPanel() + '</div>' + bettorPitch() + '</div></div></div>');
   }
 
   function bettorCard(b) {

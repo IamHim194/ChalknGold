@@ -494,6 +494,16 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .leg-when { font-size: 13px; color: var(--gold); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 /* Home: upcoming games strip. No scrollbar; it glides slowly on its own and pauses when touched or hovered. */
 .games-strip { margin: 14px 0 6px; }
+/* Top bettors: a swipe row under the games on narrow screens (where the sidebar would fall to the bottom); the sidebar list on wide ones. */
+.top-strip { display: none; margin: 4px 0 6px; }
+.ts-row { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 8px; scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.ts-row::-webkit-scrollbar { display: none; }
+.ts-card { position: relative; flex: 0 0 auto; width: 112px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 8px 12px; border: 1px solid var(--line-dark); border-radius: 14px; background: var(--panel); text-align: center; color: var(--ink); }
+.ts-card:hover { border-color: var(--gold); }
+.ts-rank { position: absolute; top: 6px; left: 8px; font-size: 12px; font-weight: 800; color: var(--gold); }
+.ts-name { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ts-meta { font-size: 12px; color: var(--muted); }
+@media (max-width: 939px) { .top-strip { display: block; } .side-top { display: none; } }
 .gs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; font-size: 12px; }
 .gs-row { overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none;
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); }
