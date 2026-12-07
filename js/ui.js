@@ -53,6 +53,17 @@
 
   // ----- odds & money -----
   const toDec = (am) => { const n = parseFloat(String(am).replace('−', '-')); if (!isFinite(n) || n === 0) return 1; return n > 0 ? 1 + n / 100 : 1 + 100 / Math.abs(n); };
+  // Prediction markets (Kalshi, Polymarket) show a price: 62%, 62¢ or $0.62. Buying at 62¢ to win $1 pays like −163,
+  // so it becomes American odds. Also "EV"/"even" is +100. Anything else comes back unchanged.
+  const normOdds = (v) => {
+    const t = String(v || '').trim().replace(/[−–]/g, '-').replace(/\s+/g, '');
+    if (/^ev(en)?$/i.test(t)) return '+100';
+    let m = t.match(/^(\d{1,2}(?:\.\d+)?)(%|¢|c|cents?)$/i), p = m ? +m[1] / 100 : NaN;
+    if (!m) { m = t.match(/^\$?0?\.(\d{1,4})$/); if (m) p = +('0.' + m[1]); }
+    if (!(p > 0 && p < 1)) return String(v || '').trim();
+    const dec = 1 / p;
+    return dec >= 2 ? '+' + Math.round((dec - 1) * 100) : '-' + Math.round(100 / (dec - 1));
+  };
   const toAm = (dec) => { if (dec <= 1) return '+0'; return dec >= 2 ? '+' + Math.round((dec - 1) * 100) : '−' + Math.round(100 / (dec - 1)); };
   // Locked slips from the server have hidden picks, so use the slip's total odds.
   // A pick that pushed drops out of a parlay (pays as if it wasn't there).
@@ -141,5 +152,5 @@
     });
   }
 
-  window.CNG_UI = { LIVE_WINDOW, LIVE_MAX_FAV, dur, esc, I, logo, sport, sportIcon, SPORTS, toDec, toAm, slipDec, slipOdds, money, fmtOdds, short, rel, clock, day, dayYear, startText, startVerb, avatar, userAvatar, modal, closeModal, toast, copy, shrinkImage };
+  window.CNG_UI = { normOdds, LIVE_WINDOW, LIVE_MAX_FAV, dur, esc, I, logo, sport, sportIcon, SPORTS, toDec, toAm, slipDec, slipOdds, money, fmtOdds, short, rel, clock, day, dayYear, startText, startVerb, avatar, userAvatar, modal, closeModal, toast, copy, shrinkImage };
 })();

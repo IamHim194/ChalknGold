@@ -40,7 +40,7 @@ const SCHEMA = {
           matchup: { type: 'string', description: 'The game as shown, e.g. "Brooklyn Nets @ Orlando Magic". Empty if not shown.' },
           side: { type: 'string', enum: ['team', 'over', 'under', 'draw', ''], description: 'team for moneyline/spread, over/under for totals, draw for a soccer draw.' },
           line: { type: 'string', description: 'Spread or total number with sign for spreads, e.g. "-3.5", "+6.5", "220.5". Empty for moneyline.' },
-          odds: { type: 'string', description: 'American odds for this pick, e.g. "-115" or "+150". Convert decimal or fractional odds to American. "EVEN" is "+100". Empty if not shown for this pick.' },
+          odds: { type: 'string', description: 'American odds for this pick, e.g. "-115" or "+150". Convert decimal or fractional odds to American. "EVEN" is "+100". On a prediction market (Kalshi, Polymarket) give the price exactly as shown, e.g. "62¢" or "62%". Empty if not shown for this pick.' },
           description: { type: 'string', description: 'The pick in a few words as a bettor would write it, e.g. "Nets +6.5" or "Jalen Brunson Over 25.5 Points".' },
         },
       },
@@ -80,6 +80,8 @@ const num = (s) => { const n = Number(String(s || '').replace(/[−–]/g, '-').
 function cleanOdds(s) {
   const t = String(s || '').trim().replace(/[−–]/g, '-');
   if (/^ev(en)?$/i.test(t)) return '+100';
+  const pm = t.replace(/\s+/g, '').match(/^(\d{1,2}(?:\.\d+)?)(%|¢|c|cents?)$/i) || t.replace(/\s+/g, '').match(/^\$?0?(\.\d{1,4})$/);
+  if (pm) { const p = pm[2] ? +pm[1] / 100 : +('0' + pm[1]); if (p > 0 && p < 1) { const d = 1 / p; return d >= 2 ? '+' + Math.round((d - 1) * 100) : '-' + Math.round(100 / (d - 1)); } return ''; }
   const m = t.match(/^([+-]?)(\d{3,5})$/);
   if (!m || +m[2] < 100) return '';
   return (m[1] === '-' ? '-' : '+') + m[2];

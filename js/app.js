@@ -910,7 +910,7 @@
   // The picks area of one leg: a bet menu when the game is from the schedule, a text box otherwise ("Other bet").
   function legEditor(p, l, i, g) {
     const del = '<button type="button" class="icon-btn" style="border-radius:12px;width:44px;height:48px;flex:none" aria-label="Remove pick ' + (i + 1) + '" data-act="leg-del" data-i="' + i + '"' + (p.legs.length === 1 ? ' disabled' : '') + '>' + I.x(18) + '</button>';
-    const odds = '<label class="sr" for="lo' + i + '">Odds ' + (i + 1) + '</label><input class="input leg-odds" id="lo' + i + '" placeholder="−110" maxlength="6" inputmode="numeric" data-input="leg" data-i="' + i + '" data-k="odds" value="' + esc(l.odds) + '">';
+    const odds = '<label class="sr" for="lo' + i + '">Odds ' + (i + 1) + '</label><input class="input leg-odds" id="lo' + i + '" placeholder="−110" maxlength="8" autocomplete="off" title="American odds like −110 or +150. Kalshi price? Type it like 62% or 62¢" data-input="leg" data-i="' + i + '" data-k="odds" value="' + esc(l.odds) + '">';
     const text = '<label class="sr" for="lp' + i + '">Pick ' + (i + 1) + '</label><input class="input" id="lp' + i + '" placeholder="' + (g ? 'e.g. Mahomes 2+ TDs' : 'e.g. Celtics −4.5') + '" maxlength="60" data-input="leg" data-i="' + i + '" data-k="pick" value="' + esc(l.pick) + '">';
     if (!g) return '<div class="leg-row">' + text + odds + del + '</div>';
     const m = l.market || 'ml';
@@ -1964,8 +1964,8 @@
       ui.post.legs[+el.dataset.i][el.dataset.k] = el.value;
       const legs = ui.post.legs; const filled = legs.filter((l) => legText(ui.post, l) && l.odds).length;
       if (el.dataset.k === 'line') { const n = document.getElementById('ln' + el.dataset.i), lg = legs[+el.dataset.i], g = legGame(ui.post, lg); if (n && g) n.innerHTML = legNote(menuPick(Object.assign({}, lg, { market: lg.market || 'ml' }), g)); }
-      const dec = legs.reduce((a, l) => a * (l.odds ? U.toDec(l.odds) : 1), 1);
-      document.getElementById('ps-odds').textContent = filled ? (legs.length > 1 ? legs.length + '-leg parlay' : 'Straight bet') + ' · ' + U.toAm(dec) : 'American odds like −110 or +150';
+      const dec = legs.reduce((a, l) => a * (l.odds ? U.toDec(U.normOdds(l.odds)) : 1), 1);
+      document.getElementById('ps-odds').textContent = filled ? (legs.length > 1 ? legs.length + '-leg parlay' : 'Straight bet') + ' · ' + U.toAm(dec) : 'American odds like −110 or +150. Kalshi? Type 62% or 62¢';
     }
     else if (k === 'post-photo') {
       try { const f = el.files[0]; let ph = await U.shrinkImage(f, 1600); if (ph.length > 850000) ph = await U.shrinkImage(f, 1200); if (ph.length > 850000) ph = await U.shrinkImage(f, 900); ui.post.photo = ph; ui.postFile = f; ui.post.read = null; }
@@ -1980,6 +1980,9 @@
     else if (k === 'verify-file') { const f = el.files[0]; if (f && /^image\//.test(f.type)) { ui.verify[el.dataset.k] = URL.createObjectURL(f); rerender(); } }
   });
   document.addEventListener('change', (e) => {
+    // Odds box: a Kalshi-style price (62%, 62¢, 0.62) turns into American odds when the bettor leaves the box.
+    if (e.target.matches('input[data-k="odds"]') && ui.post) { const v = e.target.value, n = U.normOdds(v);
+      if (n !== v.trim() && /^[+-]\d+$/.test(n)) { ui.post.legs[+e.target.dataset.i].odds = n; e.target.value = n; U.toast(v.trim() + ' = ' + n.replace('-', '−') + ' in American odds'); } }
     // Price box: when the bettor leaves it, pull an out-of-range number back into $5–$100.
     if (e.target.id === 'pr-val' && ui.price && isFinite(ui.price.price)) { ui.price.price = Math.max(5, Math.min(100, ui.price.price)); priceUpdate(); return; }
     if (e.target.matches('select[data-input="leg-game"]')) { const l = ui.post.legs[+e.target.dataset.i]; l.gameId = e.target.value; if (l.gameId && l.gameId !== 'none' && !l.market) l.market = 'ml'; if (l.market !== 'other') l.side = ''; rerender(); return; }
@@ -2041,7 +2044,7 @@
       const byId = Object.fromEntries(glist.map((g) => [g.id, g]));
       let menuErr = '';
       const legs = p.legs.map((l) => {
-        const g = legGame(p, l), out = { pick: l.pick.trim(), odds: l.odds.trim().replace('−', '-'), gameId: l.gameId || '' };
+        const g = legGame(p, l), out = { pick: l.pick.trim(), odds: U.normOdds(l.odds).replace('−', '-'), gameId: l.gameId || '' };
         if (g && l.market !== 'other') { const mp = menuPick(Object.assign({}, l, { market: l.market || 'ml' }), g) || {}; if (mp.err && !menuErr) menuErr = mp.err; Object.assign(out, { pick: mp.pick || '', market: l.market || 'ml', side: l.side || '', line: mp.line }); if (out.line == null) delete out.line; }
         return out;
       }).filter((l) => l.pick || l.odds || l.market);
@@ -2055,7 +2058,7 @@
       if (!legs.length) msg = 'Add at least one pick.';
       else if (menuErr) msg = menuErr;
       else if (legs.some((l) => !l.pick)) msg = 'Every pick needs a name.';
-      else if (legs.some((l) => !/^[+-]?\d{3,5}$/.test(l.odds) || Math.abs(+l.odds) < 100)) msg = 'Odds should look like −110 or +150.';
+      else if (legs.some((l) => !/^[+-]?\d{3,5}$/.test(l.odds) || Math.abs(+l.odds) < 100)) msg = 'Odds should look like −110 or +150. From Kalshi? Type the price, like 62% or 62¢.';
       else if (!(stake > 0) || stake > 100000) msg = 'Enter the stake in dollars.';
       else if (missingGame) msg = 'Choose the game for each pick, or pick “Game not listed”.';
       else if (!isFinite(start)) msg = 'Add when the game starts.';
