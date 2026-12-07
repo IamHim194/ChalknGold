@@ -73,8 +73,10 @@ export function requireUser(req, res, next) {
   if (!u) return res.status(401).json({ error: 'Log in first.' });
   req.user = u; next();
 }
+// Admin powers: an 'admin' account, or a bettor account with the admin flag (the site owner can post picks too).
+export const isAdminUser = (u) => !!u && (u.role === 'admin' || u.admin === true);
 export function requireAdmin(req, res, next) {
-  requireUser(req, res, () => (req.user.role === 'admin' ? next() : res.status(403).json({ error: 'Admins only.' })));
+  requireUser(req, res, () => (isAdminUser(req.user) ? next() : res.status(403).json({ error: 'Admins only.' })));
 }
 
 // One-time tokens for email confirmation and password reset. Only the hash is stored.

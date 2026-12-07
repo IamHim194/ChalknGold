@@ -33,7 +33,7 @@
   const me = () => S.user();
   const API = window.CNG_API;
   const isOwner = (handle) => { const u = me(); return !!(u && u.username.toLowerCase() === String(handle).toLowerCase()); };
-  const isAdmin = () => { const u = me(); return !!(u && u.role === 'admin'); };
+  const isAdmin = () => { const u = me(); return !!(u && (u.role === 'admin' || u.admin)); };
   const canSee = (slip) => slip.visibility === 'free' || slip.result !== 'pending' || isOwner(slip.bettor) || S.isSubscribed(slip.bettor) || isAdmin();
   const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
 
@@ -134,11 +134,11 @@
     let html = '';
     if (kind === 'me') {
       const b = u.role === 'bettor';
-      html = '<div class="menu-head"><div style="font-weight:700">@' + esc(u.username) + '</div><div class="muted" style="font-size:12px">' + (b ? 'Bettor' + (u.verify === 'verified' ? ' · verified' : u.verify === 'pending' ? ' · ID in review' : ' · ID not verified') : u.role === 'admin' ? 'Admin' : 'Fan' + (u.verify === 'verified' ? ' · ID verified' : '')) + '</div></div>' +
+      html = '<div class="menu-head"><div style="font-weight:700">@' + esc(u.username) + '</div><div class="muted" style="font-size:12px">' + (b ? 'Bettor' + (u.admin ? ' · Admin' : '') + (u.verify === 'verified' ? ' · verified' : u.verify === 'pending' ? ' · ID in review' : ' · ID not verified') : u.role === 'admin' ? 'Admin' : 'Fan' + (u.verify === 'verified' ? ' · ID verified' : '')) + '</div></div>' +
         (b ? '<a href="#/u/' + esc(u.username) + '">' + I.user(18) + 'My page</a><a href="#/post">' + I.plus(18) + 'Post a slip</a><a href="#/u/' + esc(u.username) + '/chat">' + I.chat(18) + 'My chat room</a><a href="#/settings/profile">Edit profile</a><a href="#/settings/price">Monthly price</a><a href="#/settings/payouts">Payouts</a>' + (u.verify !== 'verified' ? '<a href="#/verify">' + I.shield(18) + 'Verify ID</a>' : '') + '' : '') +
         (u.role === 'fan' ? '<a href="#/me">' + I.user(18) + 'My profile</a>' : '') +
         (u.role === 'fan' && u.verify !== 'verified' ? '<a href="#/verify">' + I.shield(18) + 'Verify ID</a>' : '') +
-        (u.role === 'admin' ? '<a href="#/admin">' + I.shield(18) + 'Admin panel</a>' : '') +
+        (u.role === 'admin' ? '<a href="#/become-bettor">' + I.plus(18) + 'Post slips too</a>' : '') + (isAdmin() ? '<a href="#/admin">' + I.shield(18) + 'Admin panel</a>' : '') +
         '<a href="#/subscriptions">' + I.star(18) + 'Subscriptions</a><a href="#/invite">Invite friends</a><a href="#/settings/books">My sportsbooks</a><a href="#/settings/security">' + I.shield(18) + 'Security' + (!u.twoFactor && (u.role !== 'fan') && S.live ? ' <span class="dot-inline" aria-label="recommended"></span>' : '') + '</a><a href="#/legal/responsible-gaming">Limits &amp; breaks</a><button data-act="logout">Log out</button>';
     } else {
       const notes = notifications();
@@ -269,7 +269,7 @@
   function launchPanel(compact) {
     const u = me();
     const primary = u && u.role === 'bettor' ? '<a class="btn btn-gold" href="#/post">Post your first slip</a>'
-      : u && u.role === 'admin' ? '' : '<a class="btn btn-gold" href="' + (u ? '#/become-bettor' : '#/signup?role=bettor') + '">Become a founding bettor</a>';
+      : '<a class="btn btn-gold" href="' + (u ? '#/become-bettor' : '#/signup?role=bettor') + '">Become a founding bettor</a>';
     const step = (n, t, d) => '<div class="launch-step"><span class="launch-n">' + n + '</span><div><div style="font-weight:600">' + t + '</div><div class="muted" style="font-size:13px;line-height:1.45">' + d + '</div></div></div>';
     return '<section class="panel launch' + (compact ? ' compact' : '') + '"><div class="launch-tag">Now launching</div>' +
       '<h2 class="display launch-h">The first picks are on the way</h2>' +
@@ -506,7 +506,7 @@
 
   function viewBecomeBettor() {
     const u = me();
-    if (u.role !== 'fan') return shell('', '<div class="page slim"><div class="panel empty"><h1 class="title">You’re already set</h1><p style="margin:0">' + (u.role === 'bettor' ? 'Your account is a bettor account.' : 'Admin accounts can’t post picks.') + '</p>' + (u.role === 'bettor' ? '<a class="btn btn-gold" href="#/post">Post a slip</a>' : '<a class="btn btn-gold" href="#/">Back home</a>') + '</div></div>');
+    if (u.role === 'bettor') return shell('', '<div class="page slim"><div class="panel empty"><h1 class="title">You’re already set</h1><p style="margin:0">Your account is a bettor account.</p><a class="btn btn-gold" href="#/post">Post a slip</a></div></div>');
     const point = (t, d) => '<li style="display:flex;gap:12px;align-items:flex-start"><span class="gold" aria-hidden="true" style="font-weight:700">✓</span><div><div style="font-weight:600">' + t + '</div><div class="muted" style="font-size:14px;line-height:1.5">' + d + '</div></div></li>';
     return shell('', '<div class="page slim r"><div class="panel" style="display:flex;flex-direction:column;gap:18px">' +
       '<div><h1 class="title" style="margin:0 0 6px">Become a bettor</h1><p class="muted" style="margin:0">Post your slips, build a public record and get paid by subscribers.</p></div>' +
@@ -515,7 +515,7 @@
       point('Set your own monthly price', 'You keep 80% of every subscription.') +
       point('Your record is public', 'Every graded slip counts toward your win rate. Free picks are open to everyone.') +
       point('Verify your ID to get paid', 'Post free picks right away. Before you charge subscribers, you verify your ID and our team approves you.') +
-      point('Nothing else changes', 'Same login, and you keep following the bettors you follow now.') +
+      point('Nothing else changes', u.role === 'admin' ? 'Same login, and you keep the admin panel and every admin tool.' : 'Same login, and you keep following the bettors you follow now.') +
       '</ul>' +
       '<label class="check-row terms-row"><input type="checkbox" id="bb-t"><span>I’m old enough to bet in my state, and I agree to the <a href="#/legal/terms" target="_blank">Terms of Use</a> and <a href="#/legal/community" target="_blank">Community Rules</a>, including the rules for bettors.</span></label>' +
       '<div id="bb-err" class="hint bad" role="alert"></div>' +
@@ -839,12 +839,12 @@
   // Security: two-step login (a code by email after the password).
   function viewSecurity() {
     const u = me(); if (!u) return shell('', needLogin('#/settings/security'));
-    const on = !!u.twoFactor, pays = u.role === 'bettor' || u.role === 'admin';
+    const on = !!u.twoFactor, pays = u.role === 'bettor' || isAdmin();
     return shell('', '<div class="page slim r"><div class="page-head"><div><h1 class="title">Security</h1><div class="subtitle">Keep your account safe.</div></div></div>' +
       '<section class="panel" style="display:flex;flex-direction:column;gap:12px"><div class="alert-row"><div><div style="font-weight:700">Two-step login</div><div class="muted" style="font-size:13px">' +
       (on ? 'On. When you log in, we email a 6-digit code to ' + esc(u.email) + ' and you type it in after your password.' : 'Off. Turn it on and logging in needs your password plus a code we email you, so a stolen password isn’t enough.') + '</div></div>' +
       '<button type="button" class="switch" role="switch" aria-checked="' + on + '" aria-label="Two-step login" data-act="2fa-toggle"><span class="switch-knob"></span></button></div>' +
-      (!on && pays ? '<div class="banner warn" style="font-size:13px">' + I.shield(18) + '<div>' + (u.role === 'admin' ? 'You run the site. Turn this on.' : 'You get paid through Chalk &amp; Gold. We strongly recommend turning this on.') + '</div></div>' : '') +
+      (!on && pays ? '<div class="banner warn" style="font-size:13px">' + I.shield(18) + '<div>' + (isAdmin() ? 'You run the site. Turn this on.' : 'You get paid through Chalk &amp; Gold. We strongly recommend turning this on.') + '</div></div>' : '') +
       '</section></div>');
   }
 
@@ -1382,7 +1382,7 @@
   function viewAdmin() {
     const u = me();
     if (!u) return shell('', needLogin('#/admin'));
-    if (u.role !== 'admin') return shell('', '<div class="page slim"><div class="panel empty"><h1 class="title">Admins only</h1><a class="btn btn-gold" href="#/">Back home</a></div></div>');
+    if (!isAdmin()) return shell('', '<div class="page slim"><div class="panel empty"><h1 class="title">Admins only</h1><a class="btn btn-gold" href="#/">Back home</a></div></div>');
     const st = S.state;
     const bettors = S.bettors();
     const subsCount = bettors.reduce((a, b) => a + (b.subs || 0), 0);
@@ -1413,7 +1413,7 @@
       (S.live ? '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Backups</h2><div class="panel" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="muted" style="flex:1;min-width:200px">The server saves a full copy of the database every day and keeps the last 7. Download one about once a week and keep it somewhere safe (your computer or Google Drive). It contains user info, so don’t share it.</span><a class="btn btn-line btn-sm" href="/api/admin/backup" download>Download a backup</a></div>' : '') +
       (S.live ? '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Test accounts</h2><div class="panel" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="muted" style="flex:1;min-width:200px">A test bettor and a test fan for trying posting, live bets and subscriptions. Hidden from the public, no founding spot, no emails.</span><button class="btn btn-line btn-sm" data-act="admin-test-accounts">Create test accounts</button></div>' : '') +
       '<h2 class="display" style="margin:32px 0 12px;font-size:22px">Accounts</h2><div class="panel scroll-x"><table class="tbl"><thead><tr><th>User</th><th>State</th><th>Type</th><th>ID</th><th>Last pay location</th><th>Strikes</th><th>Status</th>' + (S.live ? '<th>Founding</th>' : '') + '</tr></thead><tbody>' +
-      st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.role) + '</td><td>' + (x.role === 'admin' ? '—' : esc(x.verify) + (x.idState ? ' (' + esc(x.idState) + ')' : '') +
+      st.users.map((x) => '<tr><td>@' + esc(x.username) + '</td><td>' + esc(x.state || '—') + '</td><td>' + esc(x.role + (x.admin ? ' + admin' : '')) + '</td><td>' + (x.role === 'admin' ? '—' : esc(x.verify) + (x.idState ? ' (' + esc(x.idState) + ')' : '') +
           (S.live && S.testMode && S.testMode() && x.verify !== 'verified' ? ' <button class="btn btn-sm btn-quiet" data-act="admin-verify" data-user="' + esc(x.username) + '" data-v="verified" title="Test mode only: lets this account make test subscriptions">Verify (test)</button>' : '')) + '</td><td>' + (x.lastLoc ? esc(x.lastLoc.code) + ' · ' + U.rel(x.lastLoc.at) + (x.lastLoc.how === 'demo' ? ' (demo pick)' : '') : '—') + '</td><td>' + (x.strikes || 0) + '</td><td>' + (x.banned ? '<span class="badge lost">BANNED</span>' : '<span class="badge outline">Active</span>') + '</td>' +
         (S.live ? '<td>' + (x.role !== 'bettor' ? '—' : x.founding ? '<span class="founding">★ #' + x.founding + '</span> <button class="btn btn-sm btn-quiet" data-act="admin-founding" data-user="' + esc(x.username) + '" data-v="0">Remove</button>' : '<button class="btn btn-sm btn-quiet" data-act="admin-founding" data-user="' + esc(x.username) + '" data-v="1">Give badge</button>') + '</td>' : '') + '</tr>').join('') + '</tbody></table></div></div>');
   }

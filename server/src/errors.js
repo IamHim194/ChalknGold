@@ -10,7 +10,7 @@ let timer = null, lastSent = 0;
 export const errorState = { total: 0, lastAt: 0, lastMsg: '' };
 
 export const adminEmails = () => (process.env.ALERT_EMAIL ? [process.env.ALERT_EMAIL]
-  : Object.values(db().users).filter((u) => u.role === 'admin' && u.emailVerified && u.email && !u.banned).map((u) => u.email));
+  : Object.values(db().users).filter((u) => (u.role === 'admin' || u.admin === true) && u.emailVerified && u.email && !u.banned).map((u) => u.email));
 
 export function reportError(err, where = '') {
   const msg = String((err && (err.stack || err.message)) || err).split('\n').slice(0, 4).join('\n').slice(0, 600);

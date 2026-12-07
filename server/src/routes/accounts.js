@@ -19,7 +19,7 @@ const EMAIL_RE = /^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$/;
 export function publicMe(u) {
   if (!u) return null;
   const { username, email, role, birthday, state, verify, emailVerified, strikes, created, termsVersion, rg, books, lastLoc, idState, verifiedAt, seenAt } = u;
-  return { refTrial: trialEligible(u) ? TRIAL_DAYS : 0, referredBy: u.referredBy || null, pushDevices: (u.pushSubs || []).length, twoFactor: !!u.twoFactor, alertsOff: !!u.alertsOff, alertMute: u.alertMute || [], notifyFree: u.notifyFree || [], follows: followsOf(u), username, email, role, birthday, state, verify: verify || 'none', emailVerified: !!emailVerified, strikes: strikes || 0, banned: false, created, termsVersion, rg: rg || {}, books: books || [], lastLoc, idState, verifiedAt, seenAt };
+  return { admin: u.role === 'admin' || u.admin === true, refTrial: trialEligible(u) ? TRIAL_DAYS : 0, referredBy: u.referredBy || null, pushDevices: (u.pushSubs || []).length, twoFactor: !!u.twoFactor, alertsOff: !!u.alertsOff, alertMute: u.alertMute || [], notifyFree: u.notifyFree || [], follows: followsOf(u), username, email, role, birthday, state, verify: verify || 'none', emailVerified: !!emailVerified, strikes: strikes || 0, banned: false, created, termsVersion, rg: rg || {}, books: books || [], lastLoc, idState, verifiedAt, seenAt };
 }
 
 // Break / self-exclusion message (same wording as the site).
@@ -215,11 +215,12 @@ accounts.post('/me/seen', requireUser, (req, res) => { req.user.seenAt = Date.no
 accounts.post('/me/become-bettor', requireUser, (req, res) => {
   const u = req.user;
   if (u.role === 'bettor') return res.status(400).json({ error: 'You’re already a bettor.' });
-  if (u.role !== 'fan') return res.status(400).json({ error: 'This account can’t become a bettor.' });
+  if (u.role !== 'fan' && u.role !== 'admin') return res.status(400).json({ error: 'This account can’t become a bettor.' });
   if (!req.body?.terms) return res.status(400).json({ error: 'Please agree to the Terms to continue.' });
   const blocked = rgBlock(u); if (blocked) return res.status(403).json({ error: blocked });
+  if (u.role === 'admin') u.admin = true; // keeps admin powers as a bettor
   u.role = 'bettor';
-  if (u.verify === 'verified') u.verify = 'pending'; // ID already checked as a fan: an admin still approves them as a bettor
+  if (u.verify === 'verified' && !u.admin) u.verify = 'pending'; // ID already checked as a fan: an admin still approves them as a bettor
   u.bettorAt = Date.now(); u.termsVersion = TERMS_VERSION; u.termsAt = Date.now();
   if (!db().profiles[u.username]) db().profiles[u.username] = { bio: '', sports: [], price: 10 };
   claimFounding(u);

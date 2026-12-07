@@ -41,7 +41,7 @@ function subscribed(username, handle) {
   return Object.values(db().subscriptions).some((s) => s.username === username && s.handle === handle &&
     (LIVE.includes(s.status) || (s.status === 'canceled' && s.currentPeriodEnd > Date.now())));
 }
-const isAdmin = (u) => !!u && u.role === 'admin';
+const isAdmin = (u) => !!u && (u.role === 'admin' || u.admin === true);
 const member = (u, handle) => !!u && (u.username === handle || isAdmin(u) || subscribed(u.username, handle));
 const canSee = (u, slip) => slip.visibility === 'free' || slip.result !== 'pending' || member(u, slip.bettor);
 
@@ -60,7 +60,7 @@ function publicSlip(s, viewer, counts) {
 }
 
 // Test accounts (made from the admin page) are hidden from everyone except admins and other test accounts.
-const seesTest = (viewer) => !!viewer && (viewer.role === 'admin' || !!viewer.test);
+const seesTest = (viewer) => !!viewer && (isAdmin(viewer) || !!viewer.test);
 function liveBettors(viewer) {
   const subsCount = {};
   for (const s of Object.values(db().subscriptions)) if (LIVE.includes(s.status)) subsCount[s.handle] = (subsCount[s.handle] || 0) + 1;
@@ -233,13 +233,15 @@ content.post('/slips', big, requireUser, (req, res) => {
 content.post('/slips/:id/grade', requireUser, (req, res) => {
   const s = db().slips[req.params.id];
   if (!s || s.removed) return bad(res, 'Slip not found.', 404);
-  if (s.bettor !== req.user.username && !isAdmin(req.user)) return bad(res, 'Only the bettor can grade this slip.', 403);
+  // Admins can fix other bettors' grades. On their own slips they follow the same rules as every bettor.
+  const staff = isAdmin(req.user) && s.bettor !== req.user.username;
+  if (s.bettor !== req.user.username && !staff) return bad(res, 'Only the bettor can grade this slip.', 403);
   if (s.startsAt > Date.now()) return bad(res, 'You can grade a slip once the game has started.');
   const result = ['won', 'lost', 'push'].includes(req.body?.result) ? req.body.result : null;
   if (!result) return bad(res, 'Pick won, lost or push.');
-  if (s.result && s.result !== 'pending' && !isAdmin(req.user)) return bad(res, 'This slip is already graded. Grades are final, so contact support if it’s wrong.');
-  if (!isAdmin(req.user)) { const e = bettorGradeError(s, result); if (e) return bad(res, e); }
-  s.result = result; s.gradedAt = Date.now(); s.gradedBy = isAdmin(req.user) ? 'admin' : 'bettor';
+  if (s.result && s.result !== 'pending' && !staff) return bad(res, 'This slip is already graded. Grades are final, so contact support if it’s wrong.');
+  if (!staff) { const e = bettorGradeError(s, result); if (e) return bad(res, e); }
+  s.result = result; s.gradedAt = Date.now(); s.gradedBy = staff ? 'admin' : 'bettor';
   s.legs = s.legs.map((l) => ({ ...l, result: l.result || (result === 'push' ? 'push' : result) }));
   put('slips', s.id, s);
   res.json({ slip: s });
@@ -380,6 +382,7 @@ content.post('/admin/reports/:id', requireAdmin, (req, res) => {
   let result = '';
   if (action === 'remove') {
     const doc = r.kind === 'slip' ? db().slips[r.target] : r.kind === 'message' ? db().messages[r.target] : null;
+    if (doc && r.kind === 'slip' && doc.bettor === req.user.username) return bad(res, 'That’s your own slip. Another admin has to handle this report.', 403);
     if (doc) { doc.removed = true; put(r.kind === 'slip' ? 'slips' : 'messages', doc.id, doc); }
     r.status = 'removed';
   } else if (action === 'strike') {
