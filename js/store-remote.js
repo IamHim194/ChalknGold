@@ -109,6 +109,7 @@
       mem.grades[id] = { result, legs: sl.legs.map((l) => Object.assign({}, l, { result: l.result || (result === 'push' ? 'push' : result) })) };
       after(api('/api/slips/' + encodeURIComponent(id) + '/grade', { result }));
     },
+    async setPayout(id, payout) { const r = await api('/api/slips/' + encodeURIComponent(id) + '/payout', { payout }); const i = mem.slips.findIndex((x) => x.id === id); if (i >= 0) mem.slips[i] = r.slip; emit('cng:data'); },
     removeSlip(id) { mem.removed[id] = true; },
 
     // ---------- subscriptions (kept in sync with Stripe by the server) ----------

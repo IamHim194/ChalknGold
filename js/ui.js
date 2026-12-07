@@ -67,7 +67,19 @@
   const toAm = (dec) => { if (dec <= 1) return '+0'; return dec >= 2 ? '+' + Math.round((dec - 1) * 100) : '−' + Math.round(100 / (dec - 1)); };
   // Locked slips from the server have hidden picks, so use the slip's total odds.
   // A pick that pushed drops out of a parlay (pays as if it wasn't there).
-  const slipDec = (slip) => slip.legs.length && !slip.locked ? slip.legs.reduce((a, l) => a * (l.result === 'push' && slip.legs.length > 1 ? 1 : toDec(l.odds)), 1) : toDec(slip.odds);
+  // totalOdds: the payout from the bettor's ticket (books and Kalshi can price a parlay as one bet); same math as server/src/records.js.
+  const legsDec = (slip, skipPush) => slip.legs.reduce((a, l) => a * (skipPush && l.result === 'push' && slip.legs.length > 1 ? 1 : toDec(l.odds)), 1);
+  const slipDec = (slip) => !slip.legs.length || slip.locked ? toDec(slip.odds) : slip.totalOdds ? toDec(slip.totalOdds) * legsDec(slip, true) / legsDec(slip, false) : legsDec(slip, true);
+  // Ticket payout (stake included) -> { odds } or { error }. Up to 1.5x what the picks multiply to (profit boosts).
+  const payoutOdds = (payout, stake, legs) => {
+    const p = Number(String(payout).replace(/[$,\s]/g, ''));
+    if (!(p > 0) || !(stake > 0)) return { error: 'Enter the payout from your ticket in dollars.' };
+    const d = p / stake;
+    if (d < 1.01) return { error: 'The payout has to be more than the stake.' };
+    if (d > legsDec({ legs }, false) * 1.5) return { error: 'That payout is much higher than these odds pay. Check the payout and the stake.' };
+    const a = d >= 2 ? Math.round((d - 1) * 100) : Math.round(-100 / (d - 1));
+    return { odds: (a > 0 ? '+' : '') + a };
+  };
   const slipOdds = (slip) => toAm(slipDec(slip));
   const money = (n, cents) => '$' + (cents ? Number(n).toFixed(2) : Math.round(n).toLocaleString('en-US'));
   const fmtOdds = (o) => String(o).replace(/^-/, '−');
@@ -152,5 +164,5 @@
     });
   }
 
-  window.CNG_UI = { normOdds, LIVE_WINDOW, LIVE_MAX_FAV, dur, esc, I, logo, sport, sportIcon, SPORTS, toDec, toAm, slipDec, slipOdds, money, fmtOdds, short, rel, clock, day, dayYear, startText, startVerb, avatar, userAvatar, modal, closeModal, toast, copy, shrinkImage };
+  window.CNG_UI = { payoutOdds, normOdds, LIVE_WINDOW, LIVE_MAX_FAV, dur, esc, I, logo, sport, sportIcon, SPORTS, toDec, toAm, slipDec, slipOdds, money, fmtOdds, short, rel, clock, day, dayYear, startText, startVerb, avatar, userAvatar, modal, closeModal, toast, copy, shrinkImage };
 })();

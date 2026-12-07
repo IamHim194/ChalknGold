@@ -19,7 +19,7 @@ import { sendMail, mailMode } from '../mailer.js';
 import { bettorRecords, emptyRecord } from '../records.js';
 import { bookForUrl } from '../books.js';
 import { foundingLeft, FOUNDING_LIMIT, setFounding } from '../founding.js';
-import { slipDecimal } from '../records.js';
+import { slipDecimal, payoutOdds } from '../records.js';
 import { upcomingGames, saveGame, importCsv, syncGames, syncState, gameLabel, liveGames, isLiveNow, LIVE_WINDOW, LIVE_MAX_FAV } from '../games.js';
 // Combined American odds for the slip, worked out from the legs (never trusted from the browser).
 const combinedOdds = (legs) => { const d = slipDecimal({ legs }); if (!(d > 1)) return ''; const a = d >= 2 ? Math.round((d - 1) * 100) : Math.round(-100 / (d - 1)); return (a > 0 ? '+' : '') + a; };
@@ -223,11 +223,26 @@ content.post('/slips', big, requireUser, (req, res) => {
     if (!shared) return bad(res, 'That share link isn’t from a sportsbook we support. Paste the link from your sportsbook’s or Kalshi’s Share button, or leave it blank.');
   }
   const shareUrl = shared ? shared.url : '';
-  const slip = { id: newId('s'), bettor: u.username, sport: b.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs, odds: combinedOdds(legs),
+  let totalOdds = '';
+  if (b.payout !== undefined && b.payout !== null && String(b.payout).trim()) { const po = payoutOdds(b.payout, stake, legs); if (po.error) return bad(res, po.error); totalOdds = po.odds; }
+  const slip = { id: newId('s'), bettor: u.username, sport: b.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs, odds: totalOdds || combinedOdds(legs), ...(totalOdds ? { totalOdds } : {}),
     stake, startsAt, postedAt: Date.now(), visibility, note, photo, shareUrl, book: shared ? shared.book.id : '', timeVerified, result: 'pending', ...(live ? { live: true } : {}) };
   put('slips', slip.id, slip);
   queueSlipAlert(slip);
   res.json({ slip: publicSlip(slip, u, reactCounts(u)) });
+});
+
+// The bettor fixes the payout from their ticket. Only before the game starts, so it can never change after a result is known.
+content.post('/slips/:id/payout', requireUser, (req, res) => {
+  const s = db().slips[req.params.id];
+  if (!s || s.removed) return bad(res, 'Slip not found.', 404);
+  if (s.bettor !== req.user.username) return bad(res, 'Only the bettor can change this slip.', 403);
+  if (s.result !== 'pending' || !(s.startsAt > Date.now())) return bad(res, 'The game has started, so the payout is locked.');
+  const raw = req.body?.payout;
+  if (raw === '' || raw === null || raw === undefined) { delete s.totalOdds; s.odds = combinedOdds(s.legs); }
+  else { const po = payoutOdds(raw, s.stake, s.legs); if (po.error) return bad(res, po.error); s.totalOdds = po.odds; s.odds = po.odds; }
+  put('slips', s.id, s);
+  res.json({ slip: publicSlip(s, req.user, reactCounts(req.user)) });
 });
 
 content.post('/slips/:id/grade', requireUser, (req, res) => {

@@ -10,7 +10,24 @@ const toDec = (am) => {
   return n > 0 ? 1 + n / 100 : 1 + 100 / Math.abs(n);
 };
 // A pick that pushed drops out of a parlay (pays as if it wasn't there).
-export const slipDecimal = (s) => (s.legs || []).reduce((a, l) => a * (l.result === 'push' && s.legs.length > 1 ? 1 : (toDec(l.odds) || 1)), 1);
+// totalOdds: the payout on the bettor's ticket when the book prices the slip as one bet (same-game parlays, Kalshi
+// combos), not as the picks multiplied together. Then a pushed pick is taken out of that total in proportion.
+const legsDecimal = (s, skipPush) => (s.legs || []).reduce((a, l) => a * (skipPush && l.result === 'push' && s.legs.length > 1 ? 1 : (toDec(l.odds) || 1)), 1);
+export const slipDecimal = (s) => {
+  const total = s.totalOdds && toDec(s.totalOdds);
+  return total ? total * legsDecimal(s, true) / legsDecimal(s, false) : legsDecimal(s, true);
+};
+// The ticket's payout (stake included) as American odds, or an error. Allowed from just over even money up to 1.5x what
+// the picks multiply to (room for profit boosts), so a typo can't turn a parlay into a lottery ticket.
+export function payoutOdds(payout, stake, legs) {
+  const p = Number(String(payout).replace(/[$,\s]/g, ''));
+  if (!(p > 0) || !(stake > 0)) return { error: 'Enter the payout from your ticket in dollars.' };
+  const d = p / stake, max = legsDecimal({ legs }, false) * 1.5;
+  if (d < 1.01) return { error: 'The payout has to be more than the stake.' };
+  if (d > max) return { error: 'That payout is much higher than these odds pay. Check the payout and the stake.' };
+  const a = d >= 2 ? Math.round((d - 1) * 100) : Math.round(-100 / (d - 1));
+  return { odds: (a > 0 ? '+' : '') + a };
+}
 export function slipUnits(s) {
   if (s.result === 'won') return slipDecimal(s) - 1;
   if (s.result === 'lost') return -1;

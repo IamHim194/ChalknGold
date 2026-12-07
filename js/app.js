@@ -220,7 +220,8 @@
     if (owner && sl.result === 'pending' && autoAll && !late) actions.push('<span class="muted" style="font-size:13px">' + I.check(12) + ' Grades itself from the final score</span>');
     else if (owner && sl.result === 'pending') actions.push((autoSome && !late ? '<span class="muted" style="font-size:12px;flex-basis:100%">Moneyline, spread and over/under picks grade themselves from the final score. Mark the result once they’re in.</span>' : '') + '<span class="muted" style="font-size:13px">Mark result:</span><button class="btn btn-sm btn-line" data-act="grade" data-r="won" data-id="' + esc(sl.id) + '">Won</button><button class="btn btn-sm btn-quiet" data-act="grade" data-r="lost" data-id="' + esc(sl.id) + '">Lost</button><button class="btn btn-sm btn-quiet" data-act="grade" data-r="push" data-id="' + esc(sl.id) + '">Push</button>');
     if (sl.result === 'won') actions.push('<a class="link-btn" href="#/share/' + esc(sl.id) + '">' + (owner ? 'Share your win' : 'Share') + '</a>');
-    else if (owner && canShareSlip(sl)) actions.push('<a class="link-btn" href="#/share/' + esc(sl.id) + '">Share this pick</a>');
+    if (owner && sl.result === 'pending' && sl.startsAt > Date.now() && !String(sl.id).startsWith('tmp')) actions.push('<button class="link-btn" data-act="fix-payout" data-id="' + esc(sl.id) + '">' + (sl.totalOdds ? 'Change payout' : 'Fix payout') + '</button>');
+    if (sl.result !== 'won' && owner && canShareSlip(sl)) actions.push('<a class="link-btn" href="#/share/' + esc(sl.id) + '">Share this pick</a>');
     if (!owner) actions.push('<button class="link-btn" data-act="report" data-kind="slip" data-target="' + esc(sl.id) + '" data-handle="' + esc(sl.bettor) + '">Report</button>');
     return '<article class="card">' +
       '<div class="card-head"><a href="#/u/' + esc(b.handle) + '" aria-label="' + esc(b.handle) + '’s profile">' + U.avatar(b, 40) + '</a>' +
@@ -988,6 +989,7 @@
       '<button type="button" class="btn btn-quiet btn-sm" style="align-self:flex-start" data-act="leg-add"' + (p.legs.length >= 12 ? ' disabled' : '') + '>' + I.plus(14) + ' Add a pick</button>' +
       '<div class="hint" id="ps-odds">' + (filled ? esc((p.legs.length > 1 ? p.legs.length + '-leg parlay' : 'Straight bet') + ' · ' + U.toAm(dec)) : 'American odds like −110 or +150' + (p.live ? ' · live picks no shorter than −' + U.LIVE_MAX_FAV : '')) + '</div></div>' +
       '<div class="field"><label class="lab" for="ps-stake">Stake ($)</label><input class="input" id="ps-stake" inputmode="decimal" placeholder="50" data-input="post-field" data-k="stake" value="' + esc(p.stake) + '"></div>' +
+      '<div class="field"><label class="lab" for="ps-payout">Payout on your ticket ($, optional)</label><input class="input" id="ps-payout" inputmode="decimal" placeholder="e.g. 504.54" data-input="post-field" data-k="payout" value="' + esc(p.payout || '') + '"><span class="hint">Same-game parlays and Kalshi combos are priced as one bet. Enter the payout (or max payout) your ticket shows and we use that instead of multiplying the picks.</span></div>' +
       '<div class="field"><span class="lab">Who can see the picks?</span><div style="display:flex;flex-direction:column;gap:8px">' +
       opt('subs', 'Subscribers only', verified ? 'Picks hidden from others until the game ends' : 'Verify your ID to post paid slips', !verified) + opt('free', 'Free for everyone', 'Great for new fans') + '</div>' +
       (!verified ? '<a href="#/verify" style="font-size:13px;font-weight:600">Verify your ID →</a>' : '') + '</div>' +
@@ -1808,6 +1810,8 @@
     forgot: () => { if (S.live) go('#/forgot'); else U.toast('Reset links are emailed in the live site and expire after a short time'); },
     'demo-login': (el) => { document.getElementById('li-u').value = el.dataset.v; document.getElementById('li-p').value = 'chalk2026'; document.querySelector('[data-form="login"]').requestSubmit(); },
     copy: (el) => U.copy(el.dataset.v),
+    'fix-payout': (el) => { const sl = S.slip(el.dataset.id); if (!sl) return;
+      U.modal('<h2>Payout on your ticket</h2><form data-form="fix-payout" data-id="' + esc(sl.id) + '" style="display:flex;flex-direction:column;gap:12px"><p class="muted" style="margin:0">Stake ' + U.money(sl.stake, true) + '. Enter the payout your ticket shows (stake included). Leave it empty to go back to multiplying the picks. You can change this until the game starts.</p><div class="field"><label class="lab" for="fp-v">Payout ($)</label><input class="input" id="fp-v" inputmode="decimal" placeholder="504.54" value="' + (sl.totalOdds ? (sl.stake * U.toDec(sl.totalOdds)).toFixed(2) : '') + '"></div><div class="hint bad" id="fp-err" role="alert"></div><div class="modal-actions"><button type="button" class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-gold">Save</button></div></form>', { label: 'Fix payout' }); },
     'msg-remove': (el) => { U.modal('<h2>Remove this message?</h2><p>The message from ' + esc(el.dataset.user) + ' disappears for everyone.</p><div class="modal-actions"><button class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-danger" data-act="msg-remove-yes" data-id="' + esc(el.dataset.id) + '" data-h="' + esc(el.dataset.h) + '">Remove</button></div>', { label: 'Remove message' }); },
     'msg-remove-yes': (el) => { S.removeMessage(el.dataset.h, el.dataset.id); U.closeModal(); U.toast('Message removed'); rerender(); },
     'photo-view': (el) => { const im = el.querySelector('img'); if (!im) return; photoView(im.src); },
@@ -2030,6 +2034,10 @@
         U.toast('Account created');
         go(role === 'bettor' ? '#/settings/profile' : (next || '#/discover'));
       } catch (x) { err.textContent = x.message; }
+    } else if (kind === 'fix-payout') {
+      const sl = S.slip(f.dataset.id), v = document.getElementById('fp-v').value.trim(), errEl = document.getElementById('fp-err');
+      if (v) { const po = U.payoutOdds(v, sl.stake, sl.legs); if (po.error) { errEl.textContent = po.error; return; } }
+      try { await S.setPayout(sl.id, v); U.closeModal(); U.toast(v ? 'Payout saved' : 'Back to the picks’ odds'); rerender(); } catch (e) { errEl.textContent = e.message; }
     } else if (kind === 'chat') {
       const input = document.getElementById('chat-in'); const text = input.value.trim(); const errEl = document.getElementById('chat-err');
       if (!text) return;
@@ -2069,12 +2077,14 @@
       else if (p.live && legs.some((l) => /^-\d+$/.test(l.odds) && Math.abs(+l.odds) > U.LIVE_MAX_FAV)) msg = 'Live picks can’t be shorter than −' + U.LIVE_MAX_FAV + '.';
       else if (p.live && !p.photo) msg = 'Add a screenshot of your live bet. It shows the time and the odds you got.';
       else if (!p.live && start <= Date.now()) msg = 'This game has already started. To post a bet you made during the game, choose “Live bet” at the top.';
+      else if (p.payout && String(p.payout).trim() && U.payoutOdds(p.payout, stake, legs).error) msg = U.payoutOdds(p.payout, stake, legs).error;
       else if (p.share && p.share.trim() && !bookForUrl(p.share)) msg = 'That share link isn\u2019t from a sportsbook we support. Paste the https link from your sportsbook\u2019s Share button, or leave it blank.';
       else { const c = M.checkText(p.note + ' ' + legs.map((l) => l.pick).join(' ')); if (!c.ok) msg = c.msg; }
       if (msg) { err.textContent = msg; return; }
       const shared = p.share && p.share.trim() ? bookForUrl(p.share) : null;
       const sl = { shareUrl: shared ? shared.url : '', book: shared ? shared.book.id : '', bettor: me().username, sport: p.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs: legs.map((l) => byId[l.gameId] ? Object.assign({ pick: l.pick, odds: l.odds, gameId: l.gameId, game: byId[l.gameId].away + ' @ ' + byId[l.gameId].home }, l.market ? { market: l.market, side: l.side, line: l.line, auto: true } : {}) : { pick: l.pick, odds: l.odds }), timeVerified: !unlisted, stake, startsAt: start, postedAt: Date.now(), visibility: p.visibility, note: p.note.trim(), tailing: 0, result: 'pending', photo: p.photo };
       if (p.live) sl.live = true;
+      if (p.payout && String(p.payout).trim()) { sl.payout = p.payout; sl.totalOdds = U.payoutOdds(p.payout, stake, legs).odds; }
       sl.odds = U.slipOdds(sl);
       try { S.addSlip(sl); } catch (x) { sl.photo = ''; S.state.slips.pop(); try { S.addSlip(sl); U.toast('Photo was too big to keep in the demo, slip posted without it'); } catch (y) { err.textContent = 'Couldn’t save. Try reset demo data.'; return; } }
       ui.post = null; ui.postFile = null; U.toast(sl.live ? 'Live bet posted' : sl.visibility === 'free' ? 'Free slip posted' : 'Posted to subscribers'); go('#/u/' + me().username);

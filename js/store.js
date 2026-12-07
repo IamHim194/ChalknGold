@@ -177,6 +177,9 @@
       s.grades[id] = { result, legs }; save();
     },
     removeSlip(id) { load().removed[id] = true; save(); },
+    async setPayout(id, payout) { const s = load(); const sl = (s.slips || []).find((x) => x.id === id); if (!sl) throw new Error('Only slips you posted in this demo can be changed.');
+      if (payout) { const po = window.CNG_UI.payoutOdds(payout, sl.stake, sl.legs); if (po.error) throw new Error(po.error); sl.totalOdds = po.odds; } else delete sl.totalOdds;
+      sl.odds = window.CNG_UI.slipOdds(sl); save(); },
 
     // ---------- subscriptions ----------
     mySubs() { const u = S.user(); return u ? (load().subs[u.username] || {}) : {}; },
