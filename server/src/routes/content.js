@@ -220,7 +220,7 @@ content.post('/slips', big, requireUser, (req, res) => {
   let shared = null;
   if (b.shareUrl && String(b.shareUrl).trim()) {
     shared = bookForUrl(b.shareUrl);
-    if (!shared) return bad(res, 'That share link isn’t from a sportsbook we support. Paste the link from your sportsbook’s Share button, or leave it blank.');
+    if (!shared) return bad(res, 'That share link isn’t from a sportsbook we support. Paste the link from your sportsbook’s or Kalshi’s Share button, or leave it blank.');
   }
   const shareUrl = shared ? shared.url : '';
   const slip = { id: newId('s'), bettor: u.username, sport: b.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs, odds: combinedOdds(legs),

@@ -29,6 +29,8 @@ test('bookForUrl: real sportsbook domains only, https only', () => {
   assert.equal(bookForUrl('https://notdraftkings.com/x'), null);
   assert.equal(bookForUrl('https://user:pw@draftkings.com/x'), null);
   assert.equal(bookForUrl('javascript:alert(1)'), null);
+  assert.equal(bookForUrl('https://kalshi.com/markets/kxnbagame/abc').book.id, 'kalshi');
+  assert.equal(bookForUrl('https://kalshi.com.evil.io/x'), null);
 });
 
 test('posting: fake share link refused; real one accepted with the book set by the server', async () => {

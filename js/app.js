@@ -16,7 +16,8 @@
     { id: 'b365', name: 'bet365', url: 'https://www.bet365.com', hosts: ['bet365.com'] },
     { id: 'hr', name: 'Hard Rock Bet', url: 'https://www.hardrock.bet', hosts: ['hardrock.bet'] },
     { id: 'br', name: 'BetRivers', url: 'https://www.betrivers.com', hosts: ['betrivers.com'] },
-    { id: 'score', name: 'theScore Bet', url: 'https://thescore.bet', hosts: ['thescore.bet', 'thescore.com'] }
+    { id: 'score', name: 'theScore Bet', url: 'https://thescore.bet', hosts: ['thescore.bet', 'thescore.com'] },
+    { id: 'kalshi', name: 'Kalshi', url: 'https://kalshi.com', hosts: ['kalshi.com'] }
   ];
   const bookById = (id) => BOOKS.find((x) => x.id === id) || null;
   // Only https links on a known sportsbook's own domain are accepted, so a share link can't send fans somewhere unsafe.
@@ -993,7 +994,7 @@
       '<div class="panel" style="padding:16px;display:flex;flex-direction:column;gap:8px;font-size:14px;color:var(--ink-2);line-height:1.5"><div class="lab">What non-subscribers see</div>' +
       (free ? '<div><b class="gold">✓ Everything.</b> Anyone can see this slip right away, with a Subscribe button pointing to your page.</div>'
         : '<div><b class="gold">✓ Before the game:</b> sport, bet type, odds, start time and stake. The picks stay hidden.</div><div><b class="gold">✓ After the game:</b> the full slip unlocks for everyone, win or lose. Your record stays real and public.</div><div><b class="gold">✓ Several slips today?</b> They’re grouped into one card, so your page never looks like a wall of locks.</div>') + '</div>' +
-      '<div class="field"><label class="lab" for="ps-share">Sportsbook share link (optional)</label><input class="input" id="ps-share" type="url" inputmode="url" placeholder="Paste the link from your sportsbook\u2019s Share button" data-input="post-field" data-k="share" value="' + esc(p.share || '') + '"><span class="hint">Lets fans open the same bet in one tap. Links from ' + BOOKS.map((x) => x.name).join(', ') + ' only.</span></div>' +
+      '<div class="field"><label class="lab" for="ps-share">Share link (optional)</label><input class="input" id="ps-share" type="url" inputmode="url" placeholder="Paste the link from your sportsbook or Kalshi\u2019s Share button" data-input="post-field" data-k="share" value="' + esc(p.share || '') + '"><span class="hint">Lets fans open the same bet in one tap. Links from ' + BOOKS.map((x) => x.name).join(', ') + ' only.</span></div>' +
       '<div class="field"><label class="lab" for="ps-note">Note (optional)</label><textarea class="input" id="ps-note" maxlength="280" placeholder="Why you like it" data-input="post-field" data-k="note">' + esc(p.note) + '</textarea></div>' +
       '<div class="hint bad" id="ps-err" role="alert"></div><button class="btn btn-gold btn-lg">' + (p.live ? (free ? 'Post free live bet' : 'Post live bet to subscribers') : free ? 'Post free slip' : 'Post to subscribers') + '</button>' +
       '<p class="fine">Tip: bettors who post 1 free slip a day get found by more new fans.</p></form></div>');

@@ -10,6 +10,7 @@ export const BOOKS = [
   { id: 'hr', name: 'Hard Rock Bet', hosts: ['hardrock.bet'] },
   { id: 'br', name: 'BetRivers', hosts: ['betrivers.com'] },
   { id: 'score', name: 'theScore Bet', hosts: ['thescore.bet', 'thescore.com'] },
+  { id: 'kalshi', name: 'Kalshi', hosts: ['kalshi.com'] }, // prediction market: prices like 62¢ are turned into odds on the post form
 ];
 
 // Returns { book, url } for an https link on a known sportsbook's own domain, otherwise null.
