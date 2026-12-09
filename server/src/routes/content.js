@@ -9,7 +9,7 @@ import { readSlip, slipReaderOn, ReadError, readsLeft } from '../slipreader.js';
 import { Router } from 'express';
 import { config } from '../config.js';
 import express from 'express';
-import { db, save, put, del, newId, findUser } from '../db.js';
+import { db, save, put, del, newId, findUser, flag } from '../db.js';
 import { requireUser, requireAdmin, currentUser, endAllSessions, endSession, hashPassword } from '../auth.js';
 import { checkText } from '../moderation.js';
 import { publicMe, TERMS_VERSION, followsOf } from './accounts.js';
@@ -390,6 +390,17 @@ content.get('/admin/backup', requireAdmin, (req, res) => {
     res.download(file, 'chalkngold-backup-' + new Date().toISOString().slice(0, 10) + '.db');
   } catch (e) { console.error('Backup download failed', e.message); bad(res, 'Couldn’t make a backup: ' + e.message, 500); }
 });
+// Before launch only (Stripe test mode): an admin who tried the site as a bettor can delete their OWN test slips for good,
+// so their record starts at 0–0. Never other bettors' slips, never once real payments are on. Logged in the admin flags.
+const wipeAllowed = () => /_test_/.test(config.stripeKey || '');
+content.post('/admin/wipe-my-slips', requireAdmin, (req, res) => {
+  if (!wipeAllowed()) return bad(res, 'Real payments are on, so slips can’t be deleted anymore.', 403);
+  const mine = Object.values(db().slips).filter((s) => s.bettor === req.user.username);
+  for (const s of mine) del('slips', s.id);
+  flag('admin_wiped_own_slips', { by: req.user.username, count: mine.length });
+  res.json({ deleted: mine.length });
+});
+
 content.post('/admin/reports/:id', requireAdmin, (req, res) => {
   const r = db().reports[req.params.id];
   if (!r) return bad(res, 'Report not found.', 404);

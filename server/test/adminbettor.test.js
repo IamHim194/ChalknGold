@@ -52,3 +52,13 @@ test('admin-bettor posts slips; own slips follow bettor rules, other bettors’ 
   assert.ok(rid, JSON.stringify(rep.json));
   assert.equal((await call('/api/admin/reports/' + rid, { j: boss, body: { action: 'remove' } })).status, 403);
 });
+
+test('admin can delete their own test slips (test mode only), never other bettors’', async () => {
+  const before = Object.values(db().slips).filter((s) => s.bettor === 'OtherBettor').length;
+  assert.ok(Object.values(db().slips).some((s) => s.bettor === 'TheBoss'));
+  assert.equal((await call('/api/admin/wipe-my-slips', { j: other, body: {} })).status, 403);
+  const r = await call('/api/admin/wipe-my-slips', { j: boss, body: {} });
+  assert.equal(r.status, 200); assert.ok(r.json.deleted >= 1);
+  assert.equal(Object.values(db().slips).filter((s) => s.bettor === 'TheBoss').length, 0);
+  assert.equal(Object.values(db().slips).filter((s) => s.bettor === 'OtherBettor').length, before);
+});
