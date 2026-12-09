@@ -43,20 +43,22 @@ export function monthStart(now = Date.now()) {
   return t;
 }
 
-const blank = () => ({ removed: 0, record: { w: 0, l: 0, p: 0 }, month: { w: 0, l: 0, p: 0, units: 0 }, d90: { w: 0, l: 0, p: 0, units: 0 }, all: { units: 0 }, live: { w: 0, l: 0, p: 0, units: 0 }, ungraded: 0, last5: [] });
+const blank = () => ({ removed: 0, record: { w: 0, l: 0, p: 0 }, month: { w: 0, l: 0, p: 0, units: 0 }, d90: { w: 0, l: 0, p: 0, units: 0 }, all: { units: 0 }, live: { w: 0, l: 0, p: 0, units: 0 }, ungraded: 0, late: 0, last5: [] });
 const KEY = { won: 'w', lost: 'l', push: 'p' };
 const round = (n) => Math.round(n * 100) / 100;
 
 // { handle: record } for every bettor with slips. Slips count by game time (startsAt).
 // Removed slips (taken down by an admin): a slip that was already graded still counts, so taking a slip down can never
 // hide a loss. Removed slips that weren't graded don't count. Either way the number removed is public.
-// Slips still ungraded a day after the game are counted as "ungraded" and shown.
+// Slips still ungraded a day after the game are counted as "ungraded" and shown. Late adds never count.
 export function bettorRecords(now = Date.now()) {
   const from30 = monthStart(now), from90 = now - 90 * D;
   const out = {};
   const slips = Object.values(db().slips).sort((a, b) => b.startsAt - a.startsAt);
   for (const s of slips) {
     const r = out[s.bettor] || (out[s.bettor] = blank());
+    // Late adds (posted after the game, admin only) are shown on the page but never count. Only how many is public.
+    if (s.late) { if (!s.removed) r.late++; continue; }
     const k = KEY[s.result];
     if (s.removed) { r.removed++; if (!k) continue; }
     if (!k) { if (s.startsAt < now - D) r.ungraded++; continue; }

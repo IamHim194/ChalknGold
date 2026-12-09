@@ -42,12 +42,12 @@
     // Live site: the server already counted every graded slip.
     if (b.serverRecord) { const r = { w: b.record.w, l: b.record.l, p: b.record.p }; r.rate = r.w + r.l ? Math.round((r.w / (r.w + r.l)) * 100) : 0; return r; }
     const r = { w: b.record.w, l: b.record.l, p: b.record.p };
-    S.state.slips.filter((x) => x.bettor === b.handle).forEach((x) => { const sl = S.slip(x.id); if (!sl) return; if (sl.result === 'won') r.w++; else if (sl.result === 'lost') r.l++; else if (sl.result === 'push') r.p++; });
+    S.state.slips.filter((x) => x.bettor === b.handle && !x.late).forEach((x) => { const sl = S.slip(x.id); if (!sl) return; if (sl.result === 'won') r.w++; else if (sl.result === 'lost') r.l++; else if (sl.result === 'push') r.p++; });
     r.rate = r.w + r.l ? Math.round((r.w / (r.w + r.l)) * 100) : 0;
     return r;
   }
   const last5 = (handle) => { const b = S.bettor(handle); return b && b.serverRecord ? b.last5 : last5Local(handle); };
-  const last5Local = (handle) => S.allSlips().filter((x) => x.bettor === handle && x.result !== 'pending').slice(0, 5).map((x) => x.result);
+  const last5Local = (handle) => S.allSlips().filter((x) => x.bettor === handle && !x.late && x.result !== 'pending').slice(0, 5).map((x) => x.result);
   const resultBadge = (r) => r === 'pending' ? '' : '<span class="badge ' + r + '">' + r.toUpperCase() + '</span>';
   // Founding Bettor: one of the first 25 bettors (numbered, permanent).
   const foundingTitle = (b) => 'Founding Bettor #' + b.founding + ': one of the first ' + (S.foundingLimit ? S.foundingLimit() : 25) + ' bettors on ChalknGold';
@@ -78,7 +78,7 @@
   }
   function liveSplit(b) {
     let lv = b.serverRecord ? b.live : null;
-    if (!lv) { lv = { w: 0, l: 0, p: 0 }; S.allSlips().forEach((x) => { if (x.bettor === b.handle && x.live && x.result !== 'pending') lv[{ won: 'w', lost: 'l', push: 'p' }[x.result]]++; }); }
+    if (!lv) { lv = { w: 0, l: 0, p: 0 }; S.allSlips().forEach((x) => { if (x.bettor === b.handle && x.live && !x.late && x.result !== 'pending') lv[{ won: 'w', lost: 'l', push: 'p' }[x.result]]++; }); }
     if (!lv || !(lv.w + lv.l + lv.p)) return '';
     const r = recordOf(b), pre = { w: r.w - lv.w, l: r.l - lv.l };
     return '<div class="rec-split"><span>Pregame <b>' + pre.w + '–' + pre.l + '</b></span><span><span class="lv-dot"></span>Live <b>' + lv.w + '–' + lv.l + '</b></span></div>';
@@ -198,11 +198,13 @@
     }
     return '<span class="cashed-stamp text" data-id="' + U.esc(id) + '" aria-hidden="true">CASHED</span>';
   }
+  const lateCount = (b) => b.serverRecord ? (b.late || 0) : S.allSlips().filter((x) => x.bettor === b.handle && x.late).length;
+  const lateBadge = '<span class="badge late" title="Added after the game started. Not counted in the record.">Posted after start</span>';
   function slipCard(sl) {
     const b = S.bettor(sl.bettor); if (!b) return '';
     const owner = isOwner(sl.bettor);
     const wasLocked = sl.visibility === 'subs' && sl.result !== 'pending';
-    const meta = U.rel(sl.postedAt) + ' · ' + (sl.visibility === 'free' ? 'Free slip' : wasLocked ? 'Final · Unlocked for everyone' : 'Subscribers') + (sl.live ? ' · ' + liveIn(sl) : '');
+    const meta = U.rel(sl.postedAt) + ' · ' + (sl.late ? 'Added after the game' : sl.visibility === 'free' ? 'Free slip' : wasLocked ? 'Final · Unlocked for everyone' : 'Subscribers') + (sl.live ? ' · ' + liveIn(sl) : '');
     const dec = U.slipDec(sl);
     const legs = sl.legs.map((l) => {
       const mark = l.result === 'won' ? '<span class="chalk ok" aria-label="hit">✓</span>' : l.result === 'lost' ? '<span class="chalk x" aria-label="missed">✗</span>' : l.result === 'push' ? '<span class="muted" style="font-size:12px">PUSH</span>' : '<span class="chalk o">' + esc(U.fmtOdds(l.odds)) + '</span>';
@@ -214,20 +216,21 @@
       : '<span style="font-weight:700">To win ' + U.money(sl.stake * (dec - 1)) + '</span>';
     const tailKey = 'tail:' + sl.id, tailed = S.reacted(tailKey);
     const actions = [];
-    if (sl.result === 'pending' && !owner) actions.push('<button class="btn btn-sm ' + (tailed ? 'btn-line' : 'btn-gold') + '" data-act="tail" data-id="' + esc(sl.id) + '">' + (tailed ? I.check(14) + ' Tailing' : 'Tail this slip') + '</button><span class="muted" style="font-size:13px">' + (sl.tailing + (tailed ? 1 : 0)) + ' tailing</span>' + (sl.shareUrl && bookById(sl.book) ? '<span class="badge outline">' + esc(bookById(sl.book).name) + ' link</span>' : ''));
+    if (sl.late) actions.push('<span class="late-note">Added after the game, with the ticket as proof. Not counted in the record.</span>');
+    if (sl.result === 'pending' && !owner && !sl.late) actions.push('<button class="btn btn-sm ' + (tailed ? 'btn-line' : 'btn-gold') + '" data-act="tail" data-id="' + esc(sl.id) + '">' + (tailed ? I.check(14) + ' Tailing' : 'Tail this slip') + '</button><span class="muted" style="font-size:13px">' + (sl.tailing + (tailed ? 1 : 0)) + ' tailing</span>' + (sl.shareUrl && bookById(sl.book) ? '<span class="badge outline">' + esc(bookById(sl.book).name) + ' link</span>' : ''));
     const autoAll = S.live && sl.legs.length && sl.legs.every((l) => l.auto && l.gameId), autoSome = S.live && sl.legs.some((l) => l.auto && l.gameId);
     const late = Date.now() > sl.startsAt + 18 * 3600e3; // no final score came in: the bettor may grade it
     if (owner && sl.result === 'pending' && autoAll && !late) actions.push('<span class="muted" style="font-size:13px">' + I.check(12) + ' Grades itself from the final score</span>');
     else if (owner && sl.result === 'pending') actions.push((autoSome && !late ? '<span class="muted" style="font-size:12px;flex-basis:100%">Moneyline, spread and over/under picks grade themselves from the final score. Mark the result once they’re in.</span>' : '') + '<span class="muted" style="font-size:13px">Mark result:</span><button class="btn btn-sm btn-line" data-act="grade" data-r="won" data-id="' + esc(sl.id) + '">Won</button><button class="btn btn-sm btn-quiet" data-act="grade" data-r="lost" data-id="' + esc(sl.id) + '">Lost</button><button class="btn btn-sm btn-quiet" data-act="grade" data-r="push" data-id="' + esc(sl.id) + '">Push</button>');
-    if (sl.result === 'won') actions.push('<a class="link-btn" href="#/share/' + esc(sl.id) + '">' + (owner ? 'Share your win' : 'Share') + '</a>');
+    if (sl.result === 'won' && !sl.late) actions.push('<a class="link-btn" href="#/share/' + esc(sl.id) + '">' + (owner ? 'Share your win' : 'Share') + '</a>');
     if (owner && sl.result === 'pending' && sl.startsAt > Date.now() && !String(sl.id).startsWith('tmp')) actions.push('<button class="link-btn" data-act="fix-payout" data-id="' + esc(sl.id) + '">' + (sl.totalOdds ? 'Change payout' : 'Fix payout') + '</button>');
     if (sl.result !== 'won' && owner && canShareSlip(sl)) actions.push('<a class="link-btn" href="#/share/' + esc(sl.id) + '">Share this pick</a>');
     if (!owner) actions.push('<button class="link-btn" data-act="report" data-kind="slip" data-target="' + esc(sl.id) + '" data-handle="' + esc(sl.bettor) + '">Report</button>');
     return '<article class="card">' +
       '<div class="card-head"><a href="#/u/' + esc(b.handle) + '" aria-label="' + esc(b.handle) + '’s profile">' + U.avatar(b, 40) + '</a>' +
-      '<div class="who"><div class="name">' + nameLink(b) + sportTag(sl.sport) + '</div><div class="meta">' + esc(meta) + linkedBadge(sl) + '</div></div>' + (sl.result === 'pending' ? (sl.live ? liveBadge : '<span class="badge pending"' + verifiedTitle(sl) + '>' + (sl.timeVerified ? I.check(11) + ' ' : '') + esc(U.startText(sl)) + '</span>') : resultBadge(sl.result)) + '</div>' +
-      '<div class="slip' + (sl.result === 'won' ? ' has-stamp' : '') + '"><div class="slip-top"><span class="slip-type caps">' + U.sportIcon(sl.sport, 14) + esc(U.sport(sl.sport).label + ' · ' + kindLabel(sl)) + (sl.live ? ' <span class="live-tag">Live</span>' : '') + '</span><span class="odds">' + esc(U.slipOdds(sl)) + '</span></div>' +
-      legs + '<div class="rule gold"></div><div class="slip-foot"><span class="muted">Stake ' + U.money(sl.stake) + '</span>' + foot + '</div>' + (sl.result === 'won' ? stampHtml(sl.id) : '') + '</div>' + gradedBy(sl) +
+      '<div class="who"><div class="name">' + nameLink(b) + sportTag(sl.sport) + '</div><div class="meta">' + esc(meta) + linkedBadge(sl) + '</div></div>' + (sl.late ? lateBadge : '') + (sl.result === 'pending' ? (sl.live ? liveBadge : '<span class="badge pending"' + verifiedTitle(sl) + '>' + (sl.timeVerified ? I.check(11) + ' ' : '') + esc(U.startText(sl)) + '</span>') : resultBadge(sl.result)) + '</div>' +
+      '<div class="slip' + (sl.result === 'won' && !sl.late ? ' has-stamp' : '') + '"><div class="slip-top"><span class="slip-type caps">' + U.sportIcon(sl.sport, 14) + esc(U.sport(sl.sport).label + ' · ' + kindLabel(sl)) + (sl.live ? ' <span class="live-tag">Live</span>' : '') + '</span><span class="odds">' + esc(U.slipOdds(sl)) + '</span></div>' +
+      legs + '<div class="rule gold"></div><div class="slip-foot"><span class="muted">Stake ' + U.money(sl.stake) + '</span>' + foot + '</div>' + (sl.result === 'won' && !sl.late ? stampHtml(sl.id) : '') + '</div>' + gradedBy(sl) +
       (sl.photo ? '<button type="button" class="slip-photo-btn" data-act="photo-view" data-id="' + esc(sl.id) + '" aria-label="Open the slip photo full size"><img class="slip-photo" src="' + esc(sl.photo) + '" alt="Photo of the slip"><span class="photo-zoom">' + I.plus(14) + ' ' + (matchMedia('(hover: hover)').matches ? 'Click' : 'Tap') + ' to enlarge</span></button>' : '') +
       (sl.note ? '<p class="note">' + esc(sl.note) + '</p>' : '') +
       (actions.length ? '<div class="card-actions">' + actions.join('') + '</div>' : '') +
@@ -485,8 +488,8 @@
     } else if (tab === 'results') {
       const done = mine.filter((s) => s.result !== 'pending');
       content = '<div class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Date</th><th>Bet</th><th>Odds</th><th>Stake</th><th>Result</th></tr></thead><tbody>' +
-        (done.length ? done.map((s) => '<tr><td>' + U.day(s.startsAt) + '</td><td>' + esc(U.sport(s.sport).label) + ' · ' + esc(s.legs.map((l) => l.pick).join(', ')) + '</td><td>' + esc(U.slipOdds(s)) + '</td><td>' + U.money(s.stake) + '</td><td>' + resultBadge(s.result) + '</td></tr>').join('') : '<tr><td colspan="5" class="muted">No graded slips yet.</td></tr>') +
-        '</tbody></table></div><p class="muted" style="font-size:13px;margin:12px 0 0">Full record: ' + r.w + ' won, ' + r.l + ' lost, ' + r.p + ' push. Slips subscribers paid for unlock here for everyone once the game is over, win or lose.</p></div>';
+        (done.length ? done.map((s) => '<tr><td>' + U.day(s.startsAt) + '</td><td>' + esc(U.sport(s.sport).label) + ' · ' + esc(s.legs.map((l) => l.pick).join(', ')) + '</td><td>' + esc(U.slipOdds(s)) + '</td><td>' + U.money(s.stake) + '</td><td>' + resultBadge(s.result) + (s.late ? ' <span class="badge late">Not counted</span>' : '') + '</td></tr>').join('') : '<tr><td colspan="5" class="muted">No graded slips yet.</td></tr>') +
+        '</tbody></table></div><p class="muted" style="font-size:13px;margin:12px 0 0">Full record: ' + r.w + ' won, ' + r.l + ' lost, ' + r.p + ' push. Slips subscribers paid for unlock here for everyone once the game is over, win or lose.' + (lateCount(b) ? ' ' + lateCount(b) + (lateCount(b) > 1 ? ' slips were' : ' slip was') + ' added after the game (marked “Not counted”) and left out of the record.' : '') + '</p></div>';
     } else {
       content = '<div class="panel" style="display:flex;flex-direction:column;gap:12px">' +
         '<div class="kv"><span class="k">On Chalk &amp; Gold since</span><span>' + U.dayYear(new Date(b.joined + 'T12:00:00').getTime()) + '</span></div>' +
@@ -951,7 +954,7 @@
       const r = await S.readSlip(pic, p.sport);
       if (ui.post !== p) return;
       if (r.sport) p.sport = r.sport;
-      p.live = !!r.live && !!U.LIVE_WINDOW[p.sport];
+      p.live = !p.late && !!r.live && !!U.LIVE_WINDOW[p.sport];
       if (r.stake) p.stake = r.stake;
       if (r.legs && r.legs.length) p.legs = r.legs.map((l) => ({ pick: l.pick || '', odds: l.odds || '', gameId: l.gameId || '', market: l.market || '', side: l.side || '', line: l.line == null ? '' : String(l.line) }));
       p.read = { notes: r.notes || [], book: r.book || '' };
@@ -964,41 +967,45 @@
     const block = bettorOnly('#/post'); if (block) return block;
     const u = me(); const verified = u.verify === 'verified';
     const p = ui.post || (ui.post = { sport: (S.bettor(u.username).sports[0] || 'nba'), legs: [{ pick: '', odds: '' }], stake: '', start: '', visibility: verified ? 'subs' : 'free', note: '', photo: '' });
-    if (!verified) p.visibility = 'free';
+    if (!isAdmin()) p.late = false;
+    if (!verified || p.late) p.visibility = 'free';
     const free = p.visibility === 'free';
     const dec = p.legs.reduce((a, l) => a * (l.odds ? U.toDec(l.odds) : 1), 1);
     const filled = p.legs.filter((l) => legText(p, l) && l.odds).length;
     const liveOk = !!U.LIVE_WINDOW[p.sport];
-    const glist = p.live && !liveOk ? [] : gamesFor(p.sport, p.live);
+    const glist = p.late || (p.live && !liveOk) ? [] : gamesFor(p.sport, p.live);
     const hasGames = !!(glist && glist.length);
     const needTime = !p.live && (!hasGames || p.legs.some((l) => l.gameId === 'none'));
-    const gameHint = p.live ? (!liveOk ? 'Live bets are only for team sports: NFL, college football, NBA, WNBA, college basketball, MLB, NHL and soccer.' : !glist ? 'Loading games in progress…' : !hasGames ? 'No ' + U.sport(p.sport).label + ' games are taking live bets right now. Live bets can be posted in the first part of a game.' : 'Choose the game in progress. Live bets close partway through the game so nobody can post once the result is basically known.')
+    const gameHint = p.late ? 'Enter when the first game on the ticket started. Late adds aren’t linked to the schedule.' : p.live ? (!liveOk ? 'Live bets are only for team sports: NFL, college football, NBA, WNBA, college basketball, MLB, NHL and soccer.' : !glist ? 'Loading games in progress…' : !hasGames ? 'No ' + U.sport(p.sport).label + ' games are taking live bets right now. Live bets can be posted in the first part of a game.' : 'Choose the game in progress. Live bets close partway through the game so nobody can post once the result is basically known.')
       : !glist ? 'Loading games…' : !hasGames ? 'No upcoming ' + U.sport(p.sport).label + ' games on our schedule right now. Enter when the game starts.' : 'Choose the game below. Its start time fills in from the schedule, and fans see it’s verified.';
-    const mode = (v, t, sub) => '<button type="button" class="option" aria-pressed="' + (!!p.live === v) + '" data-act="post-live" data-v="' + (v ? '1' : '') + '"><span class="radio"><i></i></span><span><span class="t">' + t + '</span><br><span class="s">' + sub + '</span></span></button>';
+    const mode = (v, t, sub) => '<button type="button" class="option" aria-pressed="' + (!p.late && !!p.live === v) + '" data-act="post-live" data-v="' + (v ? '1' : '') + '"><span class="radio"><i></i></span><span><span class="t">' + t + '</span><br><span class="s">' + sub + '</span></span></button>';
     const opt = (v, t, s, dis) => '<button type="button" class="option" aria-pressed="' + (p.visibility === v) + '" data-act="post-vis" data-v="' + v + '"' + (dis ? ' disabled' : '') + '><span class="radio"><i></i></span><span><span class="t">' + t + '</span><br><span class="s">' + s + '</span></span></button>';
-    return shell('', '<div class="page slim r"><div class="page-head"><div><h1 class="title">' + (p.live ? 'Post a live bet' : 'Post a slip') + '</h1><div class="subtitle">' + (p.live ? 'For bets you placed after the game started. Every result counts toward your record.' : 'Post before the game starts. Every result counts toward your record.') + '</div></div></div>' +
+    const lateBtn = isAdmin() ? '<button type="button" class="option" aria-pressed="' + !!p.late + '" data-act="post-late"><span class="radio"><i></i></span><span><span class="t">Late add</span><br><span class="s">Game already over · not counted</span></span></button>' : '';
+    const resOpt = (v, t) => '<button type="button" class="option" aria-pressed="' + ((p.result || 'pending') === v) + '" data-act="post-result" data-v="' + v + '"><span class="radio"><i></i></span><span><span class="t">' + t + '</span></span></button>';
+    return shell('', '<div class="page slim r"><div class="page-head"><div><h1 class="title">' + (p.late ? 'Late add' : p.live ? 'Post a live bet' : 'Post a slip') + '</h1><div class="subtitle">' + (p.late ? 'For a bet on a game that already started or finished. It shows on your page with a “Posted after start” badge and never counts toward your record.' : p.live ? 'For bets you placed after the game started. Every result counts toward your record.' : 'Post before the game starts. Every result counts toward your record.') + '</div></div></div>' +
       '<form data-form="post" novalidate style="display:flex;flex-direction:column;gap:18px">' +
-      '<div class="field"><span class="lab">When did you bet it?</span><div class="post-mode">' + mode(false, 'Before the game', 'A regular slip') + mode(true, '<span class="lv-dot"></span> Live bet', 'The game already started') + '</div></div>' +
+      '<div class="field"><span class="lab">When did you bet it?</span><div class="post-mode">' + mode(false, 'Before the game', 'A regular slip') + mode(true, '<span class="lv-dot"></span> Live bet', 'The game already started') + lateBtn + '</div></div>' +
+      (p.late ? '<div class="banner late-rules"><div><b>Late add rules</b><br>Admin only · screenshot of the ticket required · shown to everyone with a “Posted after start” badge · not counted in your record, win rate, units or rankings · no alerts go out.</div></div>' : '') +
       (p.live ? '<div class="banner live-rules"><div><b>Live bet rules</b><br>Pick a game in progress · post in the first part of the game · odds no shorter than −' + U.LIVE_MAX_FAV + ' · a screenshot of your bet is required · subscribers get an alert right away.</div></div>' : '') +
-      '<label class="upload' + (p.live && !p.photo ? ' need' : '') + '">' + (p.photo ? '<img src="' + esc(p.photo) + '" alt="Your slip photo"><span>Slip photo added · tap to retake</span>' : I.camera(28) + '<span><b style="color:var(--ink)">' + (p.live ? 'Add a screenshot of your live bet' : 'Add a photo of your slip') + '</b><br>' + (p.live ? 'Required: it shows the time and the odds you got' : 'Screenshot or picture from your sportsbook (optional)') + '</span>') + '<input type="file" accept="image/*" data-input="post-photo" aria-label="Slip photo"></label>' +
+      '<label class="upload' + ((p.live || p.late) && !p.photo ? ' need' : '') + '">' + (p.photo ? '<img src="' + esc(p.photo) + '" alt="Your slip photo"><span>Slip photo added · tap to retake</span>' : I.camera(28) + '<span><b style="color:var(--ink)">' + (p.late ? 'Add the screenshot of your ticket' : p.live ? 'Add a screenshot of your live bet' : 'Add a photo of your slip') + '</b><br>' + (p.late ? 'Required: it’s the proof' : p.live ? 'Required: it shows the time and the odds you got' : 'Screenshot or picture from your sportsbook (optional)') + '</span>') + '<input type="file" accept="image/*" data-input="post-photo" aria-label="Slip photo"></label>' +
       (p.photo && S.canReadSlip && S.canReadSlip() ? readBox(p) : '') +
       '<div class="form-grid"><div class="field"><label class="lab" for="ps-sport">Sport</label><select class="input" id="ps-sport" data-input="post-field" data-k="sport">' + U.SPORTS.map((s) => '<option value="' + s.id + '"' + (s.id === p.sport ? ' selected' : '') + '>' + esc(s.label) + '</option>').join('') + '</select></div>' +
-      (needTime ? '<div class="field"><label class="lab" for="ps-start">' + (hasGames ? 'Start time for the game not listed' : 'Game starts') + '</label><input class="input" id="ps-start" type="datetime-local" data-input="post-field" data-k="start" value="' + esc(p.start) + '"></div>' : '<div></div>') + '</div>' +
+      (needTime ? '<div class="field"><label class="lab" for="ps-start">' + (p.late ? 'Game started' : hasGames ? 'Start time for the game not listed' : 'Game starts') + '</label><input class="input" id="ps-start" type="datetime-local" data-input="post-field" data-k="start" value="' + esc(p.start) + '"></div>' : '<div></div>') + '</div>' +
       '<div class="hint" style="margin-top:-8px">' + esc(gameHint) + '</div>' +
       '<div class="field"><span class="lab">Picks</span><div class="hint" style="margin:-2px 0 4px">Moneyline, spread and over/under picks are graded automatically from the final score. Use “Other bet” for player props; you grade those yourself.</div><div class="legs-edit">' + p.legs.map((l, i) => '<div class="leg-block">' + (hasGames ? gameSelect(p, l, i, glist) : '') + legEditor(p, l, i, hasGames ? legGame(p, l) : null) + '</div>').join('') + '</div>' +
       '<button type="button" class="btn btn-quiet btn-sm" style="align-self:flex-start" data-act="leg-add"' + (p.legs.length >= 12 ? ' disabled' : '') + '>' + I.plus(14) + ' Add a pick</button>' +
       '<div class="hint" id="ps-odds">' + (filled ? esc((p.legs.length > 1 ? p.legs.length + '-leg parlay' : 'Straight bet') + ' · ' + U.toAm(dec)) : 'American odds like −110 or +150' + (p.live ? ' · live picks no shorter than −' + U.LIVE_MAX_FAV : '')) + '</div></div>' +
       '<div class="field"><label class="lab" for="ps-stake">Stake ($)</label><input class="input" id="ps-stake" inputmode="decimal" placeholder="50" data-input="post-field" data-k="stake" value="' + esc(p.stake) + '"></div>' +
       '<div class="field"><label class="lab" for="ps-payout">Payout on your ticket ($, optional)</label><input class="input" id="ps-payout" inputmode="decimal" placeholder="e.g. 504.54" data-input="post-field" data-k="payout" value="' + esc(p.payout || '') + '"><span class="hint">Same-game parlays and Kalshi combos are priced as one bet. Enter the payout (or max payout) your ticket shows and we use that instead of multiplying the picks.</span></div>' +
-      '<div class="field"><span class="lab">Who can see the picks?</span><div style="display:flex;flex-direction:column;gap:8px">' +
+      (p.late ? '<div class="field"><span class="lab">Result</span><div class="post-mode">' + resOpt('won', 'Won') + resOpt('lost', 'Lost') + resOpt('push', 'Push') + resOpt('pending', 'Not over yet') + '</div><span class="hint">Shown on the slip only. It doesn’t change your record.</span></div>' : '<div class="field"><span class="lab">Who can see the picks?</span><div style="display:flex;flex-direction:column;gap:8px">' +
       opt('subs', 'Subscribers only', verified ? 'Picks hidden from others until the game ends' : 'Verify your ID to post paid slips', !verified) + opt('free', 'Free for everyone', 'Great for new fans') + '</div>' +
       (!verified ? '<a href="#/verify" style="font-size:13px;font-weight:600">Verify your ID →</a>' : '') + '</div>' +
-      '<div class="panel" style="padding:16px;display:flex;flex-direction:column;gap:8px;font-size:14px;color:var(--ink-2);line-height:1.5"><div class="lab">What non-subscribers see</div>' +
+      (p.late ? '' : '<div class="panel" style="padding:16px;display:flex;flex-direction:column;gap:8px;font-size:14px;color:var(--ink-2);line-height:1.5"><div class="lab">What non-subscribers see</div>' +
       (free ? '<div><b class="gold">✓ Everything.</b> Anyone can see this slip right away, with a Subscribe button pointing to your page.</div>'
-        : '<div><b class="gold">✓ Before the game:</b> sport, bet type, odds, start time and stake. The picks stay hidden.</div><div><b class="gold">✓ After the game:</b> the full slip unlocks for everyone, win or lose. Your record stays real and public.</div><div><b class="gold">✓ Several slips today?</b> They’re grouped into one card, so your page never looks like a wall of locks.</div>') + '</div>' +
+        : '<div><b class="gold">✓ Before the game:</b> sport, bet type, odds, start time and stake. The picks stay hidden.</div><div><b class="gold">✓ After the game:</b> the full slip unlocks for everyone, win or lose. Your record stays real and public.</div><div><b class="gold">✓ Several slips today?</b> They’re grouped into one card, so your page never looks like a wall of locks.</div>') + '</div>')) +
       '<div class="field"><label class="lab" for="ps-share">Share link (optional)</label><input class="input" id="ps-share" type="url" inputmode="url" placeholder="Paste the link from your sportsbook or Kalshi\u2019s Share button" data-input="post-field" data-k="share" value="' + esc(p.share || '') + '"><span class="hint">Lets fans open the same bet in one tap. Links from ' + BOOKS.map((x) => x.name).join(', ') + ' only.</span></div>' +
       '<div class="field"><label class="lab" for="ps-note">Note (optional)</label><textarea class="input" id="ps-note" maxlength="280" placeholder="Why you like it" data-input="post-field" data-k="note">' + esc(p.note) + '</textarea></div>' +
-      '<div class="hint bad" id="ps-err" role="alert"></div><button class="btn btn-gold btn-lg">' + (p.live ? (free ? 'Post free live bet' : 'Post live bet to subscribers') : free ? 'Post free slip' : 'Post to subscribers') + '</button>' +
+      '<div class="hint bad" id="ps-err" role="alert"></div><button class="btn btn-gold btn-lg">' + (p.late ? 'Add to my page (not counted)' : p.live ? (free ? 'Post free live bet' : 'Post live bet to subscribers') : free ? 'Post free slip' : 'Post to subscribers') + '</button>' +
       '<p class="fine">Tip: bettors who post 1 free slip a day get found by more new fans.</p></form></div>');
   }
 
@@ -1133,7 +1140,7 @@
   // A branded picture of a slip (1080×1350, the size Instagram and X show best), drawn in the browser.
   // Subscriber-only picks that haven't started stay hidden in the picture, even when the bettor shares them.
   const profileLink = (b) => SITE + '/u/' + b.handle;
-  const canShareSlip = (sl) => sl && (sl.result === 'won' || (sl.result === 'pending' && (sl.startsAt > Date.now() || sl.live) && (isOwner(sl.bettor) || (sl.visibility === 'free' && canSee(sl)))));
+  const canShareSlip = (sl) => sl && !sl.late && (sl.result === 'won' || (sl.result === 'pending' && (sl.startsAt > Date.now() || sl.live) && (isOwner(sl.bettor) || (sl.visibility === 'free' && canSee(sl)))));
   // The picture is the slip "ticket" exactly as it looks in the feed, made big, with the logo above and the link below.
   async function drawShareImage(sl) {
     const b = S.bettor(sl.bettor), r = recordOf(b), dec = U.slipDec(sl);
@@ -1841,7 +1848,9 @@
       U.modal('<h2>' + (on ? 'Turn on two-step login' : 'Turn off two-step login') + '</h2><form data-form="2fa" data-on="' + (on ? '1' : '') + '" style="display:flex;flex-direction:column;gap:12px"><p class="muted" style="margin:0">' + (on ? 'After this, logging in needs your password and a code we email to ' + esc(u.email) + '.' : 'Logging in will only need your password.') + '</p><div class="field"><label class="lab" for="tf-p">Your password</label><div class="pw-wrap"><input class="input" id="tf-p" type="password" autocomplete="current-password" required><button type="button" class="pw-eye" data-act="peek" aria-label="Show password" aria-pressed="false">Show</button></div></div><div class="hint bad" id="tf-err" role="alert"></div><div class="modal-actions"><button type="button" class="btn btn-quiet" data-act="close-modal">Cancel</button><button class="btn btn-gold">' + (on ? 'Turn on' : 'Turn off') + '</button></div></form>', { label: 'Two-step login' });
       const p = document.getElementById('tf-p'); if (p) p.focus();
     },
-    'post-live': (el) => { const v = !!el.dataset.v; if (!!ui.post.live === v) return; ui.post.live = v; ui.post.legs.forEach((l) => { l.gameId = ''; }); rerender(); },
+    'post-late': () => { if (ui.post.late) return; ui.post.late = true; ui.post.live = false; ui.post.result = ui.post.result || 'pending'; ui.post.legs.forEach((l) => { l.gameId = ''; }); rerender(); },
+    'post-result': (el) => { ui.post.result = el.dataset.v; rerender(); },
+    'post-live': (el) => { const v = !!el.dataset.v; if (!ui.post.late && !!ui.post.live === v) return; ui.post.late = false; ui.post.live = v; ui.post.legs.forEach((l) => { l.gameId = ''; }); rerender(); },
     'edit-sport': (el) => { const s = ui.edit.sports, i = s.indexOf(el.dataset.v); if (i >= 0) s.splice(i, 1); else s.push(el.dataset.v); rerender(); },
     'edit-photo-rm': () => { ui.edit.photo = ''; rerender(); },
     'save-profile': () => {
@@ -2053,7 +2062,7 @@
     } else if (kind === 'post') {
       const p = ui.post; const err = document.getElementById('ps-err');
       const gkey = p.sport + (p.live ? ':live' : '');
-      const glist = (ui.games[gkey] && ui.games[gkey].list) || [];
+      const glist = p.late ? [] : (ui.games[gkey] && ui.games[gkey].list) || [];
       const byId = Object.fromEntries(glist.map((g) => [g.id, g]));
       let menuErr = '';
       const legs = p.legs.map((l) => {
@@ -2080,7 +2089,9 @@
       else if (p.live && legs.some((l) => byId[l.gameId].liveUntil <= Date.now())) msg = 'Live betting on that game just closed. Live bets have to be posted in the first part of the game.';
       else if (p.live && legs.some((l) => /^-\d+$/.test(l.odds) && Math.abs(+l.odds) > U.LIVE_MAX_FAV)) msg = 'Live picks can’t be shorter than −' + U.LIVE_MAX_FAV + '.';
       else if (p.live && !p.photo) msg = 'Add a screenshot of your live bet. It shows the time and the odds you got.';
-      else if (!p.live && start <= Date.now()) msg = 'This game has already started. To post a bet you made during the game, choose “Live bet” at the top.';
+      else if (p.late && !p.photo) msg = 'Add the screenshot of your ticket. A late add needs it as proof.';
+      else if (p.late && start > Date.now()) msg = 'That game hasn’t started yet. Post it as a regular slip instead, so it counts.';
+      else if (!p.live && !p.late && start <= Date.now()) msg = 'This game has already started. To post a bet you made during the game, choose “Live bet” at the top.';
       else if (p.payout && String(p.payout).trim() && U.payoutOdds(p.payout, stake, legs).error) msg = U.payoutOdds(p.payout, stake, legs).error;
       else if (p.share && p.share.trim() && !bookForUrl(p.share)) msg = 'That share link isn\u2019t from a sportsbook we support. Paste the https link from your sportsbook\u2019s Share button, or leave it blank.';
       else { const c = M.checkText(p.note + ' ' + legs.map((l) => l.pick).join(' ')); if (!c.ok) msg = c.msg; }
@@ -2088,10 +2099,11 @@
       const shared = p.share && p.share.trim() ? bookForUrl(p.share) : null;
       const sl = { shareUrl: shared ? shared.url : '', book: shared ? shared.book.id : '', bettor: me().username, sport: p.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs: legs.map((l) => byId[l.gameId] ? Object.assign({ pick: l.pick, odds: l.odds, gameId: l.gameId, game: byId[l.gameId].away + ' @ ' + byId[l.gameId].home }, l.market ? { market: l.market, side: l.side, line: l.line, auto: true } : {}) : { pick: l.pick, odds: l.odds }), timeVerified: !unlisted, stake, startsAt: start, postedAt: Date.now(), visibility: p.visibility, note: p.note.trim(), tailing: 0, result: 'pending', photo: p.photo };
       if (p.live) sl.live = true;
+      if (p.late) { sl.late = true; sl.visibility = 'free'; sl.timeVerified = false; sl.result = p.result || 'pending'; if (sl.result === 'won' || sl.result === 'push') sl.legs.forEach((l) => { l.result = sl.result; }); }
       if (p.payout && String(p.payout).trim()) { sl.payout = p.payout; sl.totalOdds = U.payoutOdds(p.payout, stake, legs).odds; }
       sl.odds = U.slipOdds(sl);
       try { S.addSlip(sl); } catch (x) { sl.photo = ''; S.state.slips.pop(); try { S.addSlip(sl); U.toast('Photo was too big to keep in the demo, slip posted without it'); } catch (y) { err.textContent = 'Couldn’t save. Try reset demo data.'; return; } }
-      ui.post = null; ui.postFile = null; U.toast(sl.live ? 'Live bet posted' : sl.visibility === 'free' ? 'Free slip posted' : 'Posted to subscribers'); go('#/u/' + me().username);
+      ui.post = null; ui.postFile = null; U.toast(sl.late ? 'Added to your page · not counted' : sl.live ? 'Live bet posted' : sl.visibility === 'free' ? 'Free slip posted' : 'Posted to subscribers'); go('#/u/' + me().username);
     }
   });
 

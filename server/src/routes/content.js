@@ -56,7 +56,7 @@ function publicSlip(s, viewer, counts) {
   if (canSee(viewer, s)) return { ...s, tailing };
   // Locked: show that a slip exists (sport, odds, start time, number of picks) but not the picks themselves.
   const { id, bettor, sport, kind, odds, stake, startsAt, postedAt, visibility, result } = s;
-  return { id, bettor, sport, kind, odds, stake, startsAt, postedAt, visibility, result, live: !!s.live, tailing, locked: true, timeVerified: !!s.timeVerified, legs: s.legs.map(() => ({})), note: '', photo: '', linked: !!s.shareUrl, book: s.shareUrl ? s.book : '' };
+  return { id, bettor, sport, kind, odds, stake, startsAt, postedAt, visibility, result, live: !!s.live, late: !!s.late, tailing, locked: true, timeVerified: !!s.timeVerified, legs: s.legs.map(() => ({})), note: '', photo: '', linked: !!s.shareUrl, book: s.shareUrl ? s.book : '' };
 }
 
 // Test accounts (made from the admin page) are hidden from everyone except admins and other test accounts.
@@ -178,7 +178,17 @@ content.post('/slips', big, requireUser, (req, res) => {
   // Picks tied to a game on our schedule take the start time from the schedule. Picks on games we don't list
   // use the time the bettor entered. The slip locks when its earliest game starts.
   const times = [];
-  const live = b.live === true;
+  const live = b.live === true && b.late !== true;
+  // Late add (admin only): a bet on a game that already happened, added afterwards with a screenshot as proof. It shows
+  // a "Posted after start" badge, is free for everyone, sends no alerts and never counts toward any record or ranking.
+  const late = b.late === true;
+  if (late) {
+    if (!isAdmin(u)) return bad(res, 'Only the admin can add slips after the game.', 403);
+    if (!(typeof b.photo === 'string' && PHOTO_RE.test(b.photo) && b.photo.length < 900000)) return bad(res, 'A late add needs the screenshot of your ticket as proof.');
+    const at = Number(b.startsAt);
+    if (!(at > 0) || at > Date.now() || at < Date.now() - 366 * 24 * 3600e3) return bad(res, 'Enter when the game started (in the past year).');
+    legs.forEach((l) => { delete l.gameId; delete l.market; delete l.side; delete l.line; });
+  }
   if (live) {
     // Live bet: every pick is on a game in progress, posted before its live window closes, with a screenshot as proof.
     if (!LIVE_WINDOW[b.sport]) return bad(res, 'Live bets are only for team sports (NFL, college football, NBA, WNBA, college basketball, MLB, NHL and soccer).');
@@ -194,7 +204,7 @@ content.post('/slips', big, requireUser, (req, res) => {
     }
     if (!(typeof b.photo === 'string' && PHOTO_RE.test(b.photo) && b.photo.length < 900000)) return bad(res, 'Live bets need a screenshot of your bet slip from the sportsbook, showing the time and odds you got.');
   }
-  for (const l of live ? [] : legs) {
+  for (const l of live || late ? [] : legs) {
     if (!l.gameId) { delete l.gameId; delete l.market; delete l.side; delete l.line; continue; }
     const g = db().games[l.gameId];
     if (!g || g.status !== 'scheduled') return bad(res, 'One of the games you picked isn’t on the schedule anymore (it may be postponed). Pick it again.');
@@ -203,14 +213,15 @@ content.post('/slips', big, requireUser, (req, res) => {
     if (l.market) { const e = buildPick(l, g); if (e) return bad(res, e); }
     l.game = gameLabel(g); times.push(g.startsAt);
   }
-  const timeVerified = legs.length > 0 && times.length === legs.length;
+  const timeVerified = !late && legs.length > 0 && times.length === legs.length;
   if (!timeVerified) times.push(Number(b.startsAt));
   const startsAt = Math.min(...times);
-  const visibility = b.visibility === 'free' ? 'free' : 'subs';
+  const visibility = late || b.visibility === 'free' ? 'free' : 'subs';
+  const lateResult = late && ['won', 'lost', 'push'].includes(b.result) ? b.result : 'pending';
   if (!legs.length || legs.some((l) => !l.pick)) return bad(res, 'Every pick needs a name.');
   if (legs.some((l) => !/^[+-]?\d{3,5}$/.test(l.odds) || Math.abs(+l.odds) < 100)) return bad(res, 'Odds should look like −110 or +150.');
   if (!(stake > 0) || stake > 100000) return bad(res, 'Enter the stake in dollars.');
-  if (!live && !(startsAt > Date.now())) return bad(res, !timeVerified && !(Number(b.startsAt) > 0) ? 'Pick the game from the list, or enter when it starts.' : 'This game has already started. Slips must be posted before the game so the record stays honest.');
+  if (!live && !late && !(startsAt > Date.now())) return bad(res, !timeVerified && !(Number(b.startsAt) > 0) ? 'Pick the game from the list, or enter when it starts.' : 'This game has already started. Slips must be posted before the game so the record stays honest.');
   if (!SPORTS.includes(b.sport)) return bad(res, 'Choose a sport.');
   if (visibility === 'subs' && u.verify !== 'verified') return bad(res, 'Verify your ID before posting subscriber slips.', 403);
   const note = String(b.note || '').trim().slice(0, 500);
@@ -226,9 +237,11 @@ content.post('/slips', big, requireUser, (req, res) => {
   let totalOdds = '';
   if (b.payout !== undefined && b.payout !== null && String(b.payout).trim()) { const po = payoutOdds(b.payout, stake, legs); if (po.error) return bad(res, po.error); totalOdds = po.odds; }
   const slip = { id: newId('s'), bettor: u.username, sport: b.sport, kind: legs.length > 1 ? 'parlay' : 'straight', legs, odds: totalOdds || combinedOdds(legs), ...(totalOdds ? { totalOdds } : {}),
-    stake, startsAt, postedAt: Date.now(), visibility, note, photo, shareUrl, book: shared ? shared.book.id : '', timeVerified, result: 'pending', ...(live ? { live: true } : {}) };
+    stake, startsAt, postedAt: Date.now(), visibility, note, photo, shareUrl, book: shared ? shared.book.id : '', timeVerified, result: lateResult, ...(live ? { live: true } : {}), ...(late ? { late: true } : {}) };
+  if (late && lateResult !== 'pending') { slip.gradedAt = Date.now(); slip.gradedBy = 'bettor'; if (lateResult !== 'lost') slip.legs = legs.map((l) => ({ ...l, result: lateResult })); }
   put('slips', slip.id, slip);
-  queueSlipAlert(slip);
+  if (late) flag('admin_late_add', { slip: slip.id, by: u.username });
+  else queueSlipAlert(slip);
   res.json({ slip: publicSlip(slip, u, reactCounts(u)) });
 });
 
